@@ -9,6 +9,28 @@ Android TV 原生播放器：WebView 壳 + 原生 ExoPlayer（Media3），只保
 - 两个桌面入口（气象分析 / 看电视），编译时可以指定名字、图标、横幅
 - 播放失败只提示换台，不自动跳台；不会陷入频道循环
 
+## 下载
+
+最新 APK：<https://github.com/AndrewGoal/m3u-tv/releases/latest>
+
+| APK | 桌面入口 |
+| --- | --- |
+| `m3u-tv-simple.apk` | 气象分析 |
+| `m3u-tv.apk` | 看电视 |
+
+两个包代码相同，只是包名、入口 Activity、默认名字 / 图标不同，可以同时安装；
+节目源、启动台、最后观看各自独立。
+
+## 效果图
+
+| 播放 | 换台 |
+|:---:|:---:|
+| ![](docs/playback.jpg) | ![](docs/channels.jpg) |
+
+| 换源 | 暂停 / 遥控器说明 |
+|:---:|:---:|
+| ![](docs/sources.jpg) | ![](docs/pause.jpg) |
+
 页面不单独发布：构建时由 `build.sh` 打进 APK 的 `assets/web/`，壳用
 `shouldInterceptRequest` 从本地加载，不依赖 GitHub Pages。
 
@@ -28,6 +50,7 @@ player/
   weather-provider.js  气象实时生成 Provider，从 cctv_weather_forecasting_m3u 同步
 tools/
   sync-weather-provider.sh  更新上面的 weather-provider.js
+docs/                 README 效果图（播放 / 换台 / 换源 / 暂停）
 android/
   build.sh           aapt2 + javac + d8 + apksigner，不用 Gradle
   simple/            简洁版壳（包名 ...m3uplayer.simple）

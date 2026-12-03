@@ -63,6 +63,7 @@ PLATFORM="${PLATFORM:-$SDK/platforms/android-34/android.jar}"
 MIN_SDK=21
 TARGET_SDK=33
 OUT="build/$VARIANT"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 KEYSTORE="${KEYSTORE:-$HOME/.config/m3u-player-tv/tv.jks}"
 STOREPASS="${STOREPASS:-m3u-player-tv}"
 
@@ -108,6 +109,13 @@ fi
 echo "==> 资源（$VARIANT${APP_NAME:+ · $APP_NAME}）"
 rm -rf "$OUT"
 mkdir -p "$OUT/compiled" "$OUT/classes" "$OUT/dex" "$OUT/gen"
+
+# 网页打进 assets：壳从本地加载，不再依赖 GitHub Pages。
+# 仓库根目录仍是唯一源码，这里只是构建时复制一份。
+mkdir -p "$OUT/assets/web/player"
+cp "$ROOT/simple.html" "$OUT/assets/web/simple.html"
+cp "$ROOT"/player/*.js "$ROOT"/player/*.css "$OUT/assets/web/player/"
+
 if [ -n "$ICON" ] && [ ! -f "$ICON" ]; then echo "图标不存在：$ICON" >&2; exit 1; fi
 if [ -n "$BANNER" ] && [ ! -f "$BANNER" ]; then echo "横幅不存在：$BANNER" >&2; exit 1; fi
 # 复制一份资源目录再改名/换图，避免污染仓库里的默认资源
@@ -137,6 +145,7 @@ done
   -o "$OUT/base.apk" \
   -I "$PLATFORM" \
   --manifest "$MANIFEST" \
+  -A "$OUT/assets" \
   "${RES_ARGS[@]}" \
   --java "$OUT/gen" \
   --auto-add-overlay \

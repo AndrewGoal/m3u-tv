@@ -17,7 +17,9 @@
 
 壳只做播放之外的事情（全屏、常亮、自动播放、按键转发），共用 `ShellActivity`：
 
-- 页面来自 `https://andrewgoal.github.io/m3u-tv/simple.html?tv=1`，改前端不用重装 APK
+- 页面打包在 APK 的 `assets/web/`，启动时由 `shouldInterceptRequest` 从本地返回；
+  加载地址仍是 `https://andrewgoal.github.io/m3u-tv/simple.html?tv=1`，这样 localStorage
+  的 origin 不变，升级后节目源 / 启动台 / 最后观看不会丢
 - 全屏、常亮、无标题栏；返回键先交给网页，网页不要了才退出
 - 允许无手势自动播放（电视上没法先点一下）
 - 遥控器播放/暂停/快进/上一台/下一台转发给网页
@@ -47,7 +49,8 @@ SERIAL=192.168.10.128:5555 ./build.sh --launch
 
 ## 换地址
 
-默认地址在 `SimpleActivity.DEFAULT_URL`。调试时用 intent extra 覆盖，不改 APK：
+默认地址在 `SimpleActivity.DEFAULT_URL`，但它指向的页面其实来自本地 assets。调试时用
+intent extra 覆盖成局域网地址（host 不同，不会被拦截），不改 APK：
 
 ```bash
 adb shell am start -n io.github.andrewgoal.m3uplayer.simple/.SimpleActivity \
@@ -58,8 +61,9 @@ adb shell am start -n io.github.andrewgoal.m3uplayer.tv/.TvActivity \
 
 ## 说明
 
-- `simple.html` 里的 `?v=` 版本号改了要加一，否则盒子上的 WebView 会继续用 HTTP 缓存
-- 包里没有打包网页资源，靠 GitHub Pages；要完全离线可以把 `simple.html` + `player/`
-  复制进 `assets/`，改成 `file:///android_asset/simple.html`，但每次改前端都要重装
+- `build.sh` 会把仓库根的 `simple.html` + `player/` 复制到 `assets/web/` 再打包，
+  所以改前端要重新构建安装
+- `player/weather-provider.js` 是从 `cctv_weather_forecasting_m3u` vendor 过来的，
+  上游更新后跑 `tools/sync-weather-provider.sh`
 - `usesCleartextTraffic="true"`：部分老 IPTV 源还是 `http://`
 - 签名密钥不进仓库

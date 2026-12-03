@@ -4,6 +4,7 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
@@ -19,11 +20,20 @@ import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.TextView;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
 
 /**
  * 两个壳（完整版 / 简洁版）共用的 WebView 外壳。
@@ -37,6 +47,10 @@ import android.widget.TextView;
 public abstract class ShellActivity extends Activity {
 
     protected static final String TAG = "M3UPlayerTV";
+
+    /** 页面打包在 assets/web 里，仍然用这个 origin 加载（见 serveBundledPage）。 */
+    private static final String PAGE_HOST = "andrewgoal.github.io";
+    private static final String PAGE_PATH_PREFIX = "/m3u-tv/";
 
     private FrameLayout root;
     protected WebView webView;
@@ -144,6 +158,11 @@ public abstract class ShellActivity extends Activity {
             }
 
             @Override
+            public WebResourceResponse shouldInterceptRequest(WebView wv, WebResourceRequest request) {
+                return serveBundledPage(request);
+            }
+
+            @Override
             public void onReceivedError(WebView wv, WebResourceRequest request, WebResourceError error) {
                 if (request != null && request.isForMainFrame()) {
                     showError("页面打不开\n\n" + error.getDescription() + "\n\n按 OK 重试，或检查网络。");
@@ -233,6 +252,69 @@ public abstract class ShellActivity extends Activity {
     protected void retry() {
         hideError();
         if (webView != null) webView.reload();
+    }
+
+    /**
+     * 把原来 GitHub Pages 的页面请求截到 APK 自带的 assets/web 里。
+     *
+     * 保留原来的 origin 是为了让 localStorage 不变：升级 APK 后节目源、启动台、
+     * 最后观看都还在。调试时用 -e url 指到局域网地址，host 不同就不会被拦截。
+     */
+    private WebResourceResponse serveBundledPage(WebResourceRequest request) {
+        if (request == null || request.getUrl() == null) return null;
+        Uri url = request.getUrl();
+        if (!PAGE_HOST.equals(url.getHost())) return null;
+
+        String path = url.getPath();
+        if (path == null || !path.startsWith(PAGE_PATH_PREFIX)) return null;
+
+        String asset = path.substring(PAGE_PATH_PREFIX.length());
+        if (asset.isEmpty()) asset = "simple.html";
+        if (asset.contains("..")) return notFound();
+
+        String mime = mimeTypeOf(asset);
+        try {
+            InputStream in = getAssets().open("web/" + asset);
+            Log.d(TAG, "本地页面：" + asset);
+            return new WebResourceResponse(
+                    mime, isText(mime) ? "utf-8" : null, 200, "OK", noStoreHeaders(), in);
+        } catch (IOException e) {
+            Log.w(TAG, "打包页面缺少资源：" + asset);
+            return notFound();
+        }
+    }
+
+    private static WebResourceResponse notFound() {
+        byte[] body = "Not Found".getBytes(StandardCharsets.UTF_8);
+        return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found",
+                noStoreHeaders(), new ByteArrayInputStream(body));
+    }
+
+    private static Map<String, String> noStoreHeaders() {
+        Map<String, String> headers = new HashMap<>();
+        headers.put("Cache-Control", "no-store, no-cache, must-revalidate");
+        headers.put("Pragma", "no-cache");
+        return headers;
+    }
+
+    private static boolean isText(String mime) {
+        return mime.startsWith("text/")
+                || "application/javascript".equals(mime)
+                || "application/json".equals(mime)
+                || "image/svg+xml".equals(mime);
+    }
+
+    private static String mimeTypeOf(String asset) {
+        String name = asset.toLowerCase(Locale.US);
+        if (name.endsWith(".html")) return "text/html";
+        if (name.endsWith(".js")) return "application/javascript";
+        if (name.endsWith(".css")) return "text/css";
+        if (name.endsWith(".json")) return "application/json";
+        if (name.endsWith(".svg")) return "image/svg+xml";
+        if (name.endsWith(".png")) return "image/png";
+        if (name.endsWith(".jpg") || name.endsWith(".jpeg")) return "image/jpeg";
+        if (name.endsWith(".ico")) return "image/x-icon";
+        return "application/octet-stream";
     }
 
     /** 往页面里跑一段 JS（不关心返回值）。 */

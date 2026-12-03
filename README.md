@@ -9,7 +9,8 @@ Android TV 原生播放器：WebView 壳 + 原生 ExoPlayer（Media3），只保
 - 两个桌面入口（气象分析 / 看电视），编译时可以指定名字、图标、横幅
 - 播放失败只提示换台，不自动跳台；不会陷入频道循环
 
-页面在线地址：<https://andrewgoal.github.io/m3u-tv/simple.html?tv=1>
+页面不单独发布：构建时由 `build.sh` 打进 APK 的 `assets/web/`，壳用
+`shouldInterceptRequest` 从本地加载，不依赖 GitHub Pages。
 
 网页版播放器（完整界面 / 浏览器）在另一个仓库：
 <https://github.com/AndrewGoal/m3u-player>
@@ -24,6 +25,9 @@ player/
   tv-config.js       配置 / 启动台 / 源管理（纯函数，浏览器 + Node 共用，有单测）
   playlist.js        m3u / m3u8 解析器（浏览器 + Node 共用，有单测）
   sdk.js             Provider 注册表（气象实时生成）
+  weather-provider.js  气象实时生成 Provider，从 cctv_weather_forecasting_m3u 同步
+tools/
+  sync-weather-provider.sh  更新上面的 weather-provider.js
 android/
   build.sh           aapt2 + javac + d8 + apksigner，不用 Gradle
   simple/            简洁版壳（包名 ...m3uplayer.simple）
@@ -63,6 +67,21 @@ SERIAL=192.168.10.128:5555 ./build.sh --simple --install
 首次构建会在 `~/.config/m3u-player-tv/tv.jks` 生成签名密钥（密码 `m3u-player-tv`），
 换机器时记得一起带走，否则只能卸载重装。
 
+## 页面打包
+
+`simple.html` 和 `player/` 是唯一源码；`build.sh` 构建时把它们复制到
+`build/<变体>/assets/web/`，再由 `aapt2 link -A` 打进 APK。
+
+- 壳仍然用 `https://andrewgoal.github.io/m3u-tv/simple.html?tv=1` 作为加载地址，
+  但 `ShellActivity.shouldInterceptRequest` 会把这个 host 下的 `/m3u-tv/` 请求
+  直接映射到本地 assets。保留原 origin 是为了让 localStorage 里的节目源、
+  启动台、最后观看在升级后不丢。
+- 页面和 APK 永远同一版本，启动也不经过网络。
+- 改前端要重新 `./build.sh --install`；临时调试仍可用 `-e url` 指向局域网地址，
+  host 不同不会被拦截。
+- `weather-provider.js` 已经 vendor 进仓库；上游更新后跑
+  `./tools/sync-weather-provider.sh`，再重新构建。
+
 ## 启动台 / 节目源
 
 启动台是**全局两态**设置：要么固定一个台，要么跟随「最后观看」。
@@ -86,9 +105,8 @@ SERIAL=192.168.10.128:5555 ./build.sh --simple --install
 
 ## 调试
 
-盒子上的页面默认来自 GitHub Pages，改前端不用重装 APK（记得把 `simple.html` 里的
-`?v=` 版本号加一）。本地调试可以直接指定地址（记得带上 `profile`，否则两个入口的
-启动台会混在一起）：
+盒子上的页面默认来自 APK 自带的 `assets/web/`，改前端要重新构建安装。本地调试可以
+直接指定地址（记得带上 `profile`，否则两个入口的启动台会混在一起）：
 
 ```bash
 adb shell am start -n io.github.andrewgoal.m3uplayer.simple/.SimpleActivity \

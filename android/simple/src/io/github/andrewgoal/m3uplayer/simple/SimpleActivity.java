@@ -28,6 +28,8 @@ import io.github.andrewgoal.m3uplayer.ShellActivity;
  */
 public class SimpleActivity extends ShellActivity {
 
+    // 页面已经打进 assets/web；这个地址只是加载地址，ShellActivity 会按
+    // PAGE_HOST + /m3u-tv/ 把它拦截到本地。改 host 的话两边要一起改。
     private static final String DEFAULT_URL = "https://andrewgoal.github.io/m3u-tv/simple.html?tv=1";
     private static final long EXIT_WINDOW_MS = 1600;
 
@@ -44,8 +46,8 @@ public class SimpleActivity extends ShellActivity {
 
     @Override
     protected String defaultUrl() {
-        // 每次启动都带一个时间戳：GitHub Pages 给 HTML 也缓存 10 分钟，
-        // 不加的话改完前端要等很久才生效。css/js 由页面自己的 ?v= 控制。
+        // 每次启动都带一个时间戳：页面现在来自本地 assets，时间戳留着只是为了
+        // 不撞 WebView 缓存；css/js 的 ?v= 同理。
         return DEFAULT_URL + "&profile=" + profileId() + "&_=" + System.currentTimeMillis();
     }
 

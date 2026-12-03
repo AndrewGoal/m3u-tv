@@ -28,7 +28,7 @@ import io.github.andrewgoal.m3uplayer.ShellActivity;
  */
 public class SimpleActivity extends ShellActivity {
 
-    private static final String DEFAULT_URL = "https://andrewgoal.github.io/m3u-player/simple.html?tv=1";
+    private static final String DEFAULT_URL = "https://andrewgoal.github.io/m3u-tv/simple.html?tv=1";
     private static final long EXIT_WINDOW_MS = 1600;
 
     private SurfaceView surfaceView;

@@ -1,4 +1,4 @@
-name: Deploy 海纳百川-播放器
+name: Deploy 电视版页面
 
 on:
   push:
@@ -12,7 +12,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: m3u-player-pages
+  group: m3u-tv-pages
   cancel-in-progress: false
 
 jobs:
@@ -22,14 +22,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Assemble Pages site
         run: |
-          mkdir -p public/player public/examples public/docs public/icons
-          cp index.html public/index.html
+          mkdir -p public/player
           cp simple.html public/simple.html
-          cp manifest.json sw.js public/
-          cp -r player/. public/player/
-          cp -r icons/. public/icons/
-          cp examples/*.html public/examples/
-          cp docs/*.md public/docs/
+          cp player/*.js player/*.css public/player/
           touch public/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:

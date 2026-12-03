@@ -1,97 +1,101 @@
-# 海纳百川-播放器
+# 海纳百川 · 电视版（m3u-tv）
 
-海纳百川-播放器 是一个零依赖、无广告、可嵌入的网页播放器：读 M3U/M3U8 文本，支持普通视频与 HLS 直播，支持静态文件、跨域 URL 和浏览器端 Provider 实时生成播放列表。
+Android TV 原生播放器：WebView 壳 + 原生 ExoPlayer（Media3），只保留遥控器能用的简洁界面。
 
-在线地址：<https://andrewgoal.github.io/m3u-player/>
+- 打开即全屏播放；确认 播放/暂停，◀ ▶ 快退/快进 10 秒，▲ ▼ 在当前分类里换台
+- 菜单键打开换台面板，再按一次切到换源面板
+- 节目源：气象分析（实时生成）、气象分析（静态 m3u）、IPTV 国内外电视台
+- 两个桌面入口（气象分析 / 看电视），编译时可以指定名字、图标、横幅
+- 播放失败只提示换台，不自动跳台；不会陷入频道循环
 
-## 调用方式
+页面在线地址：<https://andrewgoal.github.io/m3u-tv/simple.html?tv=1>
 
-最简单：
+网页版播放器（完整界面 / 浏览器）在另一个仓库：
+<https://github.com/AndrewGoal/m3u-player>
 
-```html
-<iframe
-  src="https://andrewgoal.github.io/m3u-player/?embed=1&m3u=https%3A%2F%2Fexample.com%2Flist.m3u"
-  title="播放列表"
-  allow="autoplay; fullscreen; picture-in-picture"
-  allowfullscreen></iframe>
+## 目录
+
+```
+simple.html          简洁播放器页面（换台层、换源层、暂停 / 失败提示）
+player/
+  simple.js          页面全部逻辑（源、分类、换台、按键、原生桥）
+  simple.css         界面样式
+  playlist.js        m3u / m3u8 解析器（浏览器 + Node 共用，有单测）
+  sdk.js             Provider 注册表（气象实时生成）
+android/
+  build.sh           aapt2 + javac + d8 + apksigner，不用 Gradle
+  simple/            简洁版壳（包名 ...m3uplayer.simple）
+  tv/                看电视壳（包名 ...m3uplayer.tv，复用简洁版实现）
+  src/               两个变体共用的 ShellActivity（WebView / 全屏 / 按键）
+test/                解析器单测
 ```
 
-进阶方式（Provider + 静态兜底）见 [`docs/API.md`](docs/API.md)。
+## 构建
 
-## 两个示例
-
-- [气象万千](https://andrewgoal.github.io/m3u-player/examples/weather.html)：Provider 在浏览器里实时抓取天气网/齐鲁网数据生成 M3U，失败回退到[静态M3U文件（由气象万千项目每半小时生成一次）](https://andrewgoal.github.io/cctv_weather_forecasting_m3u/cctv_weather_forecasting.m3u)。
-- [气象万千-直接加载以上M3U文件](https://andrewgoal.github.io/m3u-player/?m3u=https://andrewgoal.github.io/cctv_weather_forecasting_m3u/cctv_weather_forecasting.m3u)：https://andrewgoal.github.io/m3u-player/?m3u=https://andrewgoal.github.io/cctv_weather_forecasting_m3u/cctv_weather_forecasting.m3u
-- [IPTV 试播](https://andrewgoal.github.io/m3u-player/examples/iptv.html)：直接用 `?m3u=` 加载 `iptv.yang-1989.xyz/playlist.m3u`，来源：https://yang-1989.eu.org/
-
-## 特性
-
-- 节目源区域：内置气象万千（现取）/ 气象万千（滞后 m3u 文件）/ IPTV M3U 三个不可删除的源，支持添加、删除、点击切换；`?sources=0` 可隐藏
-- 解析 `#EXTINF`、`group-title`、`#EXTGRP`，按栏目筛选、搜索、自动连播
-- hls.js + 原生 HLS 回退
-- 自动升级 `http://` 播放地址到 `https://`
-- 播放列表本地缓存，断网时可回退
-- 可安装的 PWA：离线打开应用外壳、桌面图标、独立窗口，新版本就绪时提示刷新
-- 定时检查更新，刷新列表不打断当前播放
-- iframe 通信：`m3u-player:ready` / `change` / `playing` / `error`，以及 `refresh` / `play` 指令
-- 配置化标题、时区、存储命名空间和数据源顺序
-
-## 电视 / 遥控器
-
-网页本身会识别 Android TV 之类的电视浏览器（也可以手动加 `?tv=1`），切换成 10 英尺界面：字号放大、列表在右、焦点框加粗，并接管遥控器按键。
-
-| 按键 | 作用 |
-| --- | --- |
-| 方向键 | 在按钮 / 栏目 / 节目之间移动（几何空间导航，节目单里按左键回播放器） |
-| OK / 确认 | 播放选中的节目、按下当前焦点按钮 |
-| 播放 / 暂停 | 播放或暂停 |
-| 上一台 / 下一台 | 切换节目（等价于媒体键上一曲 / 下一曲） |
-| 快进 / 快退 | 点播快进 30 秒、快退 10 秒；直播则切台 |
-| 返回 | 收起控制条 → 退出影院模式 → 退出应用 |
-
-视频区自绘了控制条（上一台 / 播放暂停 / 下一台 / 进度 / 音量 / 影院模式），因为原生 `<video controls>` 不认遥控器。
-
-### 简洁版（给老人用的大字版）
-
-[`simple.html`](simple.html) 是另一个入口：打开就是全屏视频，界面上只有一条会自己消失的进度条，其余全交给遥控器。
-
-| 按键 | 作用 |
-| --- | --- |
-| OK / 确认 | 播放 / 暂停 |
-| 左右键 | 快退 / 快进 10 秒（进度条短暂出现） |
-| 上下键 | 在**当前分类**里循环换台（换台时顶部短暂显示节目名） |
-| 菜单键 | 换源层：居中半透明，上下选源，OK 拉取该源并打开换台层（同一个源不会重复拉取） |
-| 换台层 | 靠左的两级联动列表：左右切分类 / 频道两栏，上下循环选择，OK 换台并关闭 |
-| 返回键 | 先关面板；没有面板时**连按两次**退出（第一次提示「再按一次返回键退出」） |
-
-换台/缓冲时转圈界面上显示台名和实时网速；暂停时弹一层半透明提示，列出当前台名和所有可用按键。
-
-字号按"坐在沙发上看得清"调的：节目名 27px、分类 24px、标题 30px，焦点框加粗到 2px。
-
-换台时铺一层黑底转圈 + 台名，盖掉 WebView 自带的灰色播放占位图。
-
-画面和声音由壳里的 **ExoPlayer（Media3）** 出：SurfaceView + MediaCodec 硬解，TS 分片和 fMP4 的 HLS 都支持，网页只画界面。播不了的流只提示换台，不再回退到 WebView 播放。
-
-IPTV 那份列表的分类按倒序展示：原来最后的「台灣」排到最前，打开就落在这里。
-
-播不了时不降级也不跳别的播放器：弹一层常驻提示（台名 + 「这个频道播不了 · 上下键换台」+ 按键表），等用户按键再收起。
-
-想让播放器出现在电视的桌面图标里，用同仓库里的极薄 WebView 壳：[`android/`](android/README.md)。壳只负责全屏、常亮、无手势自动播放、返回键和媒体键转发，页面仍然来自 GitHub Pages，改前端不用重装 APK。
+需要 JDK 17、Android SDK `build-tools;34.0.0` + `platforms;android-34`。
 
 ```bash
 cd android
-./build.sh --launch             # 完整版：构建 + 安装 + 启动（需要 Android SDK 34 与 JDK 17）
-./build.sh --simple --launch    # 简洁版：另一个 APK，可以和完整版同时装
+./build.sh --simple            # android/m3u-tv-simple.apk（默认名：气象分析）
+./build.sh --tv                # android/m3u-tv.apk（默认名：看电视）
+SERIAL=192.168.10.128:5555 ./build.sh --simple --install
 ```
 
-## 开发
+`--tv` 和 `--simple` 的代码完全一样，只是包名、入口 Activity、默认名字/图标不同：
+这台盒子的桌面每个包只显示一个图标，所以用两个包做两个桌面入口。
+
+编译时换名字、图标、横幅：
 
 ```bash
-npm test
+./build.sh --simple --name "气象分析" --icon weather.png --banner weather-banner.png
+./build.sh --tv     --name "看电视"   --icon tv.png      --banner tv-banner.png
 ```
 
-静态文件由 GitHub Actions 部署到 GitHub Pages；播放器没有构建步骤。
+- `--icon`：方图，会覆盖 `res/drawable/icon.png`
+- `--banner`：Android TV 桌面横幅，320×180，会覆盖 `res/drawable/banner.png`
+- 不带参数时用各变体仓库里的默认图
 
-## License
+首次构建会在 `~/.config/m3u-player-tv/tv.jks` 生成签名密钥（密码 `m3u-player-tv`），
+换机器时记得一起带走，否则只能卸载重装。
 
-GPL-3.0
+## 调试
+
+盒子上的页面默认来自 GitHub Pages，改前端不用重装 APK（记得把 `simple.html` 里的
+`?v=` 版本号加一）。本地调试可以直接指定地址：
+
+```bash
+adb shell am start -n io.github.andrewgoal.m3uplayer.simple/.SimpleActivity \
+  -e url "http://192.168.10.189:8080/simple.html?_=$(date +%s)"
+```
+
+或者用 `build.sh` 的环境变量：
+
+```bash
+TV_URL="http://192.168.10.189:8080/simple.html" SERIAL=192.168.10.128:5555 \
+  ./build.sh --simple --launch
+```
+
+页面 `console.log` 会进 logcat：
+
+```bash
+adb logcat | grep M3UPlayerTV
+```
+
+原生播放器还会把状态写进应用私有目录的 `player.log`（换台、缓冲、解码器、视频编码、
+加载错误、播放结束，最多 512KB）。盒子死机重启后 logcat 没了，这个文件还在：
+
+```bash
+adb root
+adb shell cat /data/data/io.github.andrewgoal.m3uplayer.tv/files/player.log
+adb shell cat /data/data/io.github.andrewgoal.m3uplayer.simple/files/player.log
+```
+
+## 测试
+
+```bash
+npm test        # node --test，解析器单测
+```
+
+## 许可
+
+GPL-3.0，见 [LICENSE](LICENSE)。

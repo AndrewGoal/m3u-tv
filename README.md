@@ -4,7 +4,8 @@ Android TV 原生播放器：WebView 壳 + 原生 ExoPlayer（Media3），只保
 
 - 打开即全屏播放；确认 播放/暂停，◀ ▶ 快退/快进 10 秒，▲ ▼ 在当前分类里换台
 - 菜单键打开换台面板，再按一次切到换源面板
-- 节目源：气象分析（实时生成）、气象分析（静态 m3u）、IPTV 国内外电视台
+- 启动台：在换台面板里对着某个台按 ▶ 固定；有星标，再按一次取消
+- 节目源：气象分析（实时生成）、气象分析（静态 m3u）、IPTV 国内外电视台；可添加 / 改名 / 删除
 - 两个桌面入口（气象分析 / 看电视），编译时可以指定名字、图标、横幅
 - 播放失败只提示换台，不自动跳台；不会陷入频道循环
 
@@ -16,10 +17,11 @@ Android TV 原生播放器：WebView 壳 + 原生 ExoPlayer（Media3），只保
 ## 目录
 
 ```
-simple.html          简洁播放器页面（换台层、换源层、暂停 / 失败提示）
+simple.html          简洁播放器页面（换台层、换源层、操作层、输入层、暂停 / 失败提示）
 player/
-  simple.js          页面全部逻辑（源、分类、换台、按键、原生桥）
+  simple.js          页面全部逻辑（源、分类、换台、按键、启动台、原生桥）
   simple.css         界面样式
+  tv-config.js       配置 / 启动台 / 源管理（纯函数，浏览器 + Node 共用，有单测）
   playlist.js        m3u / m3u8 解析器（浏览器 + Node 共用，有单测）
   sdk.js             Provider 注册表（气象实时生成）
 android/
@@ -44,6 +46,9 @@ SERIAL=192.168.10.128:5555 ./build.sh --simple --install
 `--tv` 和 `--simple` 的代码完全一样，只是包名、入口 Activity、默认名字/图标不同：
 这台盒子的桌面每个包只显示一个图标，所以用两个包做两个桌面入口。
 
+两个 APK 是**两个独立的 Android 应用**，WebView 的 localStorage 也各存各的。所以
+「气象分析」和「看电视」的节目源、启动台、最后观看都互不影响；相同的是代码和界面。
+
 编译时换名字、图标、横幅：
 
 ```bash
@@ -58,14 +63,38 @@ SERIAL=192.168.10.128:5555 ./build.sh --simple --install
 首次构建会在 `~/.config/m3u-player-tv/tv.jks` 生成签名密钥（密码 `m3u-player-tv`），
 换机器时记得一起带走，否则只能卸载重装。
 
+## 启动台 / 节目源
+
+启动台是**全局两态**设置：要么固定一个台，要么跟随「最后观看」。
+
+- 换台面板里，把焦点放在右边的频道上按 **▶**：设为启动台（★ 标记，标题栏显示
+  `启动：台名`）；在同一个台上再按一次 ▶ 取消，回到「最后观看」。
+- 固定台的身份只认 **源 + 分类名 + 台名**，严格相等，不做 URL 兜底、不去后缀、
+  不忽略空格。目标找不到时按阶梯回落：本分类第一个台 → 本分类所在源的第一个分类
+  → 第一个源的第一个台。
+- 「最后观看」在原生播放器吐出**第一帧**时落盘，播不出来的台不会记录。电视节目入口
+  没设启动台时默认从最后一个源开始，气象入口默认从第一个源开始。
+- 启动台和最后观看都存在 `m3u-tv:config:v1` 里，重启、断电都不丢。
+
+节目源面板：
+
+- 三个内置源固定在最前，**不能删除，也不能改名**；数据被手改坏了也会在加载时还原。
+- 最后一行「＋ 添加节目源」：确认后用**盒子自带的输入法**输入 m3u 地址（http/https）。
+  新源默认取一个随机四字成语作名字。
+- 对着自定义源按 ▶ 可以改名（任意中文）或删除；删掉正在用的源会自动切到第一个源。
+- URL 里的 `?m3u=` 只是临时调试源，只在内存里，不写配置、不参与启动台。
+
 ## 调试
 
 盒子上的页面默认来自 GitHub Pages，改前端不用重装 APK（记得把 `simple.html` 里的
-`?v=` 版本号加一）。本地调试可以直接指定地址：
+`?v=` 版本号加一）。本地调试可以直接指定地址（记得带上 `profile`，否则两个入口的
+启动台会混在一起）：
 
 ```bash
 adb shell am start -n io.github.andrewgoal.m3uplayer.simple/.SimpleActivity \
-  -e url "http://192.168.10.189:8080/simple.html?_=$(date +%s)"
+  -e url "http://192.168.10.189:8080/simple.html?tv=1&profile=simple&_=$(date +%s)"
+adb shell am start -n io.github.andrewgoal.m3uplayer.tv/.TvActivity \
+  -e url "http://192.168.10.189:8080/simple.html?tv=1&profile=tv&_=$(date +%s)"
 ```
 
 或者用 `build.sh` 的环境变量：
@@ -93,7 +122,7 @@ adb shell cat /data/data/io.github.andrewgoal.m3uplayer.simple/files/player.log
 ## 测试
 
 ```bash
-npm test        # node --test，解析器单测
+npm test        # node --test：解析器 + 配置 / 启动台单测
 ```
 
 ## 许可

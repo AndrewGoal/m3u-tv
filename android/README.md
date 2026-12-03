@@ -7,9 +7,13 @@
 | 简洁版 | `io.github.andrewgoal.m3uplayer.simple` | 气象分析 | `m3u-tv-simple.apk` |
 | 看电视 | `io.github.andrewgoal.m3uplayer.tv` | 看电视 | `m3u-tv.apk` |
 
-两个包**代码相同**（`TvActivity extends SimpleActivity`），行为一致，只有包名、入口
-Activity、默认名字/图标不同。桌面每个包只显示一个图标，所以用两个包做两个入口；
+两个包**代码相同**（`TvActivity extends SimpleActivity`），只有包名、入口 Activity、
+默认名字/图标不同。桌面每个包只显示一个图标，所以用两个包做两个入口；
 名字、图标、横幅可以在 `build.sh` 里用 `--name` / `--icon` / `--banner` 覆盖。
+
+两个 APK 是两个独立应用，localStorage 也各存各的：节目源、启动台、最后观看互不影响。
+入口通过 URL 的 `profile` 区分（`SimpleActivity` 用 `simple`，`TvActivity` 用 `tv`），
+这样即使同源也不会串。
 
 壳只做播放之外的事情（全屏、常亮、自动播放、按键转发），共用 `ShellActivity`：
 
@@ -47,7 +51,9 @@ SERIAL=192.168.10.128:5555 ./build.sh --launch
 
 ```bash
 adb shell am start -n io.github.andrewgoal.m3uplayer.simple/.SimpleActivity \
-  -e url "http://192.168.10.189:8080/simple.html?_=$(date +%s)"
+  -e url "http://192.168.10.189:8080/simple.html?tv=1&profile=simple&_=$(date +%s)"
+adb shell am start -n io.github.andrewgoal.m3uplayer.tv/.TvActivity \
+  -e url "http://192.168.10.189:8080/simple.html?tv=1&profile=tv&_=$(date +%s)"
 ```
 
 ## 说明

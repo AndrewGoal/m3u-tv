@@ -362,14 +362,30 @@ body {
   display: flex;
   align-items: baseline;
   justify-content: flex-start;
-  gap: 18px;
+  flex-wrap: wrap;
+  gap: 6px 18px;
   margin-bottom: 14px;
 }
 
 .panel-title {
+  flex: none;
   font-size: 30px;
   font-weight: 700;
   letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+/* 换台层顶栏：第一行放启动台，操作提示单独一行，避免挤成两行标题 */
+.panel.channels .panel-head .controls {
+  flex-basis: 100%;
+  font-size: 15px;
+}
+
+.panel.channels #channelStartup {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .panel-hint {
@@ -558,4 +574,125 @@ body {
 
 .panel.sources.is-loading .rows {
   display: none;
+}
+
+/* ---------- 启动台标记 / 添加节目源 ---------- */
+
+.rows li .star {
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 16px;
+  text-align: center;
+  font-size: 18px;
+  color: var(--accent-strong);
+  opacity: 0;
+}
+
+.rows li.is-startup .star {
+  opacity: 1;
+}
+
+.rows li.is-add .add-mark {
+  flex: none;
+  width: 22px;
+  text-align: center;
+  font-size: 25px;
+  color: var(--accent-strong);
+}
+
+.rows li.is-add .label {
+  color: #a9c0dc;
+}
+
+/* ---------- 操作层：居中，压在换源层上 ---------- */
+
+.panel.actions {
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(520px, 76vw);
+  display: flex;
+  flex-direction: column;
+  padding: 22px 20px 18px;
+  border-radius: 20px;
+  border: 1px solid var(--line-strong);
+  background: rgba(5, 9, 16, 0.95);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+}
+
+.panel.actions .rows li {
+  min-height: 68px;
+}
+
+.rows li.is-danger .label {
+  color: #ff9aa5;
+}
+
+/* ---------- 输入层：系统输入法 ---------- */
+
+.dialog {
+  position: fixed;
+  z-index: 130;
+  inset: 0;
+  display: flex;
+  /* 靠上放：盒子键盘弹出来也不会挡住输入框 */
+  align-items: flex-start;
+  justify-content: center;
+  padding: 9vh 0 0;
+  box-sizing: border-box;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.dialog[hidden] {
+  display: none;
+}
+
+.dialog-card {
+  width: min(760px, 86vw);
+  padding: 26px 26px 20px;
+  border-radius: 20px;
+  border: 1px solid var(--line-strong);
+  background: rgba(5, 9, 16, 0.97);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.7);
+}
+
+.dialog-title {
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.dialog-hint {
+  margin-top: 8px;
+  font-size: 18px;
+  color: #93a8c6;
+}
+
+.dialog-hint.is-error {
+  color: #ff9aa5;
+}
+
+.dialog-input {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 16px;
+  padding: 14px 18px;
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  background: #0d1520;
+  color: var(--text);
+  font-size: 26px;
+  outline: none;
+}
+
+.dialog-input:focus {
+  border-color: var(--accent-strong);
+}
+
+.dialog-keys {
+  margin-top: 12px;
+  font-size: 17px;
+  color: #7f93b0;
 }

@@ -8,30 +8,20 @@
  *   菜单键   换源层（居中、半透明）
  *   返回键   关面板；没面板时连按两次退出
  *
- * 换源层：上下选源，确认拉取该源（同一个源不重复拉取）并打开换台层。
- * 换台层：左边分类、右边频道，左右切栏、上下选择、确认换台。
+ * 换源层：上下选源，确认拉取该源（同一个源不重复拉取）并打开换台层；
+ *         右键管理（改名 / 删除），最后一行添加新源（系统输入法输入地址）。
+ * 换台层：左边分类、右边频道，左右切栏、上下选择、确认换台；
+ *         右键把焦点频道设为启动台（★），再按一次取消。
  */
 (function () {
   'use strict';
 
   var Parser = window.PlaylistParser;
+  var Config = window.TVConfig;
   var SDK = window.M3UPlayer;
   var SHELL = !!(window.TVShell && typeof window.TVShell.playerOpen === 'function');
 
   var params = new URLSearchParams(location.search);
-
-  /* 和完整版共用同一套本地存储命名空间：完整版里加过的源，简洁版也能选 */
-  var STORAGE_NS = 'm3u-player:default:';
-  var SOURCES_KEY = STORAGE_NS + 'sources:v1';
-
-  var WEATHER_M3U_URL = 'https://andrewgoal.github.io/cctv_weather_forecasting_m3u/cctv_weather_forecasting.m3u';
-  var IPTV_M3U_URL = 'https://iptv.yang-1989.xyz/playlist.m3u';
-
-  var BUILTIN_SOURCES = [
-    { id: 'builtin:weather-live', label: '气象分析（无滞后，现取）', provider: 'weatherLive', builtin: true },
-    { id: 'builtin:weather-file', label: '气象分析（或滞后，兜底）', url: WEATHER_M3U_URL, builtin: true },
-    { id: 'builtin:iptv-file', label: '电视节目（国内外电视台）', url: IPTV_M3U_URL, builtin: true }
-  ];
 
   var REFRESH_MS = 30 * 60 * 1000;
 
@@ -52,8 +42,16 @@
   var sourceLoadingText = document.getElementById('sourceLoadingText');
   var channelPanel = document.getElementById('channelPanel');
   var channelTitle = document.getElementById('channelTitle');
+  var channelStartup = document.getElementById('channelStartup');
   var groupList = document.getElementById('groupList');
   var itemList = document.getElementById('itemList');
+  var actionPanel = document.getElementById('actionPanel');
+  var actionTitle = document.getElementById('actionTitle');
+  var actionList = document.getElementById('actionList');
+  var dialogEl = document.getElementById('dialog');
+  var dialogTitle = document.getElementById('dialogTitle');
+  var dialogHint = document.getElementById('dialogHint');
+  var dialogInput = document.getElementById('dialogInput');
 
   var state = {
     sources: [],
@@ -72,7 +70,14 @@
     infoKind: '',
     infoText: '',
     endedRetries: 0,
-    mode: 'video',        // video | sources | channels
+    config: null,
+    profileId: 'simple',
+    actionRows: [],
+    actionIndex: 0,
+    actionSourceId: '',
+    dialogKind: '',
+    dialogSourceId: '',
+    mode: 'video',        // video | sources | channels | actions | dialog
     column: 'items',      // groups | items
     sourceIndex: 0,
     groupIndex: 0,
@@ -103,19 +108,6 @@
   }
 
   /* ---------- 小工具 ---------- */
-
-  function readJSON(key, fallback) {
-    try {
-      var raw = localStorage.getItem(key);
-      return raw ? JSON.parse(raw) : fallback;
-    } catch (err) {
-      return fallback;
-    }
-  }
-
-  function writeJSON(key, value) {
-    try { localStorage.setItem(key, JSON.stringify(value)); } catch (err) { /* 忽略 */ }
-  }
 
   function clock(seconds) {
     if (!isFinite(seconds) || seconds < 0) return '--:--';
@@ -218,34 +210,21 @@
     try { return new URL(value, location.href).href; } catch (err) { return value; }
   }
 
-  function loadSources() {
-    var list = BUILTIN_SOURCES.map(function (source) { return Object.assign({}, source); });
-
-    var saved = readJSON(SOURCES_KEY, []);
-    if (Array.isArray(saved)) {
-      saved.forEach(function (raw, index) {
-        if (!raw || (!raw.url && !raw.provider)) return;
-        if (list.some(function (s) { return (s.url && s.url === raw.url) || (s.provider && s.provider === raw.provider); })) return;
-        list.push({
-          id: raw.id || ('user:' + index),
-          label: raw.label || ('自定义源 ' + (index + 1)),
-          url: raw.url ? normalizeUrl(raw.url) : '',
-          provider: raw.provider || '',
-          custom: true
-        });
-      });
-    }
-
+  /** 配置里的源 + 调试用的临时源（?m3u=，只在内存里） */
+  function syncSources() {
+    state.sources = state.config.sources.map(function (source) {
+      return Object.assign({}, source);
+    });
     var custom = params.get('m3u');
     if (custom) {
-      list.unshift({
+      state.sources.unshift({
         id: 'custom:url',
         label: '自定义 m3u',
         url: normalizeUrl(custom),
-        custom: true
+        custom: true,
+        ephemeral: true
       });
     }
-    return list;
   }
 
   function activeSource() {
@@ -321,20 +300,13 @@
     return attempt(0);
   }
 
-  /** IPTV 那份列表的分类按倒序排：原来最后一条（台湾）排到最前，作为默认入口。 */
-  function isIptvSource(source) {
-    return !!source && source.id === 'builtin:iptv-file';
-  }
-
   function buildGroups(source, items) {
-    var groups = Parser.groupItems(items);
-    if (isIptvSource(source)) groups.reverse();
-    return groups;
+    return Parser.groupItems(items);
   }
 
-  function defaultItem(source) {
-    if (isIptvSource(source) && state.groups.length) return state.groups[0].items[0];
-    return state.items[0];
+  function firstItem() {
+    if (state.groups.length && state.groups[0].items.length) return state.groups[0].items[0];
+    return state.items[0] || null;
   }
 
   function applyItems(source, items, options) {
@@ -351,7 +323,10 @@
     panel.groupKey = null;
 
     if (!state.current && opts.autoplay !== false) {
-      play(defaultItem(source), { force: true });
+      var target = opts.startup ? Config.startupTarget(profile()) : null;
+      // 目标不在当前源里（源被删了、或者兜底到了别的源）就当作没有目标
+      if (target && target.sourceId !== source.id) target = null;
+      play(Config.resolveStartup(state.groups, target) || firstItem(), { force: true });
     }
 
     if (state.mode === 'channels') {
@@ -504,6 +479,25 @@
 
       sourceList.appendChild(row);
     });
+
+    // 最后一行：添加节目源
+    var addRow = document.createElement('li');
+    addRow.className = 'is-add';
+    var mark = document.createElement('span');
+    mark.className = 'add-mark';
+    mark.textContent = '＋';
+    var addLabel = document.createElement('span');
+    addLabel.className = 'label';
+    addLabel.textContent = '添加节目源';
+    addRow.append(mark, addLabel);
+    addRow.classList.toggle('is-focus', state.mode === 'sources' && state.sourceIndex === state.sources.length);
+    addRow.addEventListener('click', function () {
+      if (state.mode !== 'sources') return;
+      state.sourceIndex = state.sources.length;
+      renderSources();
+      openAddDialog();
+    });
+    sourceList.appendChild(addRow);
   }
 
   /** 换源加载提示：转圈 + 台源名 + 秒数，告诉用户"在干活" */
@@ -532,7 +526,7 @@
     state.sourceIndex = Math.max(0, state.sources.indexOf(activeSource()));
     renderSources();
     sourceHint.classList.remove('is-error');
-    sourceHint.textContent = '上下选择 · 确认 · 返回关闭';
+    sourceHint.textContent = '上下选择 · 确认使用 · 右键管理 · 返回关闭';
     sourcePanel.classList.add('is-visible');
     scrollToIndex(sourceList, state.sourceIndex);
   }
@@ -541,11 +535,17 @@
     state.mode = 'video';
     sourcePanel.classList.remove('is-visible');
     channelPanel.classList.remove('is-visible');
+    actionPanel.classList.remove('is-visible');
+    dialogEl.hidden = true;
     // 关掉面板后，如果还停着/还播不了，把信息层放回来
     restoreInfo();
   }
 
   function selectSource() {
+    if (state.sourceIndex >= state.sources.length) {
+      openAddDialog();
+      return;
+    }
     var source = state.sources[state.sourceIndex];
     if (!source || state.loading) return;
 
@@ -644,10 +644,13 @@
     panel.items = [];
     (group ? group.items : []).forEach(function (item, index) {
       var row = document.createElement('li');
+      var star = document.createElement('span');
+      star.className = 'star';
+      star.textContent = '★';
       var label = document.createElement('span');
       label.className = 'label';
       label.textContent = item.title;
-      row.appendChild(label);
+      row.append(star, label);
       if (item.duration) {
         var sub = document.createElement('span');
         sub.className = 'sub';
@@ -685,6 +688,8 @@
   function paintChannels() {
     var group = state.groups[state.groupIndex];
     var current = state.current;
+    var prof = profile();
+    var target = prof.startup && prof.startup.mode === 'channel' ? prof.startup.target : null;
     var i;
 
     for (i = 0; i < panel.groups.length; i += 1) {
@@ -700,11 +705,25 @@
       itemRow.classList.toggle('is-selected', i === state.itemIndex);
       itemRow.classList.toggle('is-focus', i === state.itemIndex && state.column === 'items');
       itemRow.classList.toggle('is-playing', !!(current && item && current.url === item.url));
+      itemRow.classList.toggle('is-startup', !!(
+        target && state.source && group && item &&
+        target.sourceId === state.source.id &&
+        target.group === group.name &&
+        target.title === item.title
+      ));
     }
 
     groupList.classList.toggle('is-focus', state.column === 'groups');
     itemList.classList.toggle('is-focus', state.column === 'items');
     channelTitle.textContent = '换台 · ' + (group ? group.name : '—');
+    if (channelStartup) {
+      if (target) {
+        channelStartup.textContent = '启动：' + target.title +
+          (state.source && target.sourceId !== state.source.id ? '（其他源）' : '');
+      } else {
+        channelStartup.textContent = '启动：最后观看';
+      }
+    }
 
     scrollToIndex(groupList, state.groupIndex);
     scrollToIndex(itemList, state.itemIndex);
@@ -766,6 +785,276 @@
     play(item, { force: true });
   }
 
+  /* ---------- 启动台 / 节目源管理 ---------- */
+
+  function profile() {
+    return Config.profileOf(state.config, state.profileId);
+  }
+
+  function saveConfig() {
+    Config.save(localStorage, state.config);
+  }
+
+  function sourceById(id) {
+    for (var i = 0; i < state.sources.length; i += 1) {
+      if (state.sources[i].id === id) return state.sources[i];
+    }
+    return null;
+  }
+
+  function startupSource() {
+    if (params.get('m3u')) return state.sources[0] || null;
+    if (!state.sources.length) return null;
+    var prof = profile();
+    var target = Config.startupTarget(prof);
+    if (target) {
+      var found = sourceById(target.sourceId);
+      if (found) return found;
+      // 固定台所在的源被删了：直接按「第一个源」回落
+      if (prof.startup.mode === 'channel') return state.sources[0];
+    }
+    var mode = Config.DEFAULT_SOURCE_MODE[state.profileId] || 'first';
+    return mode === 'last' ? state.sources[state.sources.length - 1] : state.sources[0];
+  }
+
+  /** 换台层右栏按右键：设为启动台；在已设的台上再按一次切回“最后观看” */
+  function toggleStartup() {
+    if (state.column !== 'items') return;
+    var group = state.groups[state.groupIndex];
+    var item = groupItems()[state.itemIndex];
+    if (!group || !item || !state.source) return;
+
+    var prof = profile();
+    if (Config.isStartupItem(prof, state.source.id, group.name, item)) {
+      prof.startup = { mode: 'last', target: null };
+      osd('启动：最后观看的电视台', 2000);
+    } else {
+      prof.startup = {
+        mode: 'channel',
+        target: { sourceId: state.source.id, group: group.name, title: item.title }
+      };
+      osd('启动：' + item.title, 2000);
+    }
+    saveConfig();
+    paintChannels();
+  }
+
+  /** 首帧出来才记“最后观看”，避免把播不出来的台记进去 */
+  function markWatched() {
+    if (!state.current || !state.source) return;
+    var prof = profile();
+    var groupName = state.current.group || '未分组';
+    var last = prof.lastWatched;
+    if (last && last.sourceId === state.source.id &&
+        last.group === groupName && last.title === state.current.title) return;
+    prof.lastWatched = {
+      sourceId: state.source.id,
+      group: groupName,
+      title: state.current.title,
+      at: Date.now()
+    };
+    saveConfig();
+  }
+
+  function manageSource() {
+    var source = state.sources[state.sourceIndex];
+    if (!source) return;
+    if (source.ephemeral) { osd('临时源不能修改', 1800); return; }
+    if (source.builtin) { osd('内置源不能改名或删除', 2000); return; }
+    openActions(source.label, [
+      { label: '改名', action: 'rename' },
+      { label: '删除', action: 'delete', danger: true },
+      { label: '取消', action: 'cancel' }
+    ], source.id);
+  }
+
+  function deleteSource(id) {
+    var result = Config.removeSource(state.config, id);
+    if (!result.ok) { osd(result.error, 2000); return; }
+    saveConfig();
+    syncSources();
+    var wasActive = state.activeId === id;
+    state.sourceIndex = Math.min(state.sourceIndex, state.sources.length);
+    closeActions();
+    osd('已删除：' + result.source.label, 2200);
+    if (wasActive) {
+      state.activeId = '';
+      state.sourceIndex = 0;
+      state.items = [];
+      state.groups = [];
+      selectSource();
+    }
+  }
+
+  function openActions(title, rows, sourceId) {
+    hideInfoVisual();
+    hideSwitching();
+    sourcePanel.classList.remove('is-visible');
+    channelPanel.classList.remove('is-visible');
+    actionPanel.classList.add('is-visible');
+    state.mode = 'actions';
+    state.actionRows = rows;
+    state.actionIndex = 0;
+    state.actionSourceId = sourceId || '';
+    actionTitle.textContent = title;
+    renderActions();
+  }
+
+  function renderActions() {
+    actionList.replaceChildren();
+    state.actionRows.forEach(function (row, index) {
+      var li = document.createElement('li');
+      var label = document.createElement('span');
+      label.className = 'label';
+      label.textContent = row.label;
+      li.appendChild(label);
+      if (row.danger) li.classList.add('is-danger');
+      li.classList.toggle('is-focus', index === state.actionIndex);
+      li.addEventListener('click', function () {
+        if (state.mode !== 'actions') return;
+        state.actionIndex = index;
+        runAction(row);
+      });
+      actionList.appendChild(li);
+    });
+    scrollToIndex(actionList, state.actionIndex);
+  }
+
+  function runAction(row) {
+    if (!row) return;
+    if (row.action === 'rename') {
+      openRenameDialog(state.actionSourceId);
+      return;
+    }
+    if (row.action === 'delete') {
+      var source = sourceById(state.actionSourceId);
+      openActions('删除「' + (source ? source.label : '节目源') + '」？', [
+        { label: '删除', action: 'delete-do', danger: true },
+        { label: '取消', action: 'cancel' }
+      ], state.actionSourceId);
+      return;
+    }
+    if (row.action === 'delete-do') {
+      deleteSource(state.actionSourceId);
+      return;
+    }
+    closeActions();
+  }
+
+  function closeActions() {
+    actionPanel.classList.remove('is-visible');
+    state.mode = 'sources';
+    state.actionRows = [];
+    sourcePanel.classList.add('is-visible');
+    renderSources();
+  }
+
+  function actionsKey(code) {
+    var count = state.actionRows.length;
+    if (!count) return false;
+    switch (code) {
+      case 38:
+        state.actionIndex = (state.actionIndex - 1 + count) % count;
+        renderActions();
+        return true;
+      case 40:
+        state.actionIndex = (state.actionIndex + 1) % count;
+        renderActions();
+        return true;
+      case 13:
+      case 23:
+        runAction(state.actionRows[state.actionIndex]);
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  function openAddDialog() {
+    openInputDialog('add', '', {
+      title: '添加节目源',
+      hint: '输入 m3u 地址（http 或 https），确认保存'
+    });
+  }
+
+  function openRenameDialog(sourceId) {
+    var source = sourceById(sourceId);
+    if (!source) return;
+    openInputDialog('rename', source.label, {
+      title: '改节目源名字',
+      hint: '输入新名字，确认保存',
+      sourceId: sourceId
+    });
+  }
+
+  function openInputDialog(kind, value, options) {
+    var opts = options || {};
+    actionPanel.classList.remove('is-visible');
+    sourcePanel.classList.add('is-visible');
+    state.mode = 'dialog';
+    state.dialogKind = kind;
+    state.dialogSourceId = opts.sourceId || '';
+    dialogTitle.textContent = opts.title || '';
+    dialogHint.textContent = opts.hint || '';
+    dialogHint.classList.remove('is-error');
+    dialogInput.value = value || '';
+    dialogEl.hidden = false;
+    dialogInput.focus();
+    try { dialogInput.select(); } catch (err) { /* 选中失败也能输入 */ }
+  }
+
+  function closeDialog() {
+    dialogEl.hidden = true;
+    dialogInput.blur();
+    state.dialogKind = '';
+    state.dialogSourceId = '';
+    state.mode = 'sources';
+    actionPanel.classList.remove('is-visible');
+    sourcePanel.classList.add('is-visible');
+    renderSources();
+  }
+
+  function submitDialog() {
+    if (state.mode !== 'dialog') return;
+    var value = dialogInput.value;
+
+    if (state.dialogKind === 'add') {
+      var added = Config.addSource(state.config, value);
+      if (!added.ok) {
+        dialogHint.textContent = added.error;
+        dialogHint.classList.add('is-error');
+        dialogInput.focus();
+        return;
+      }
+      saveConfig();
+      syncSources();
+      closeDialog();
+      state.sourceIndex = state.sources.length - 1;
+      renderSources();
+      osd('已添加：' + added.source.label, 2200);
+      // 直接切到新源，少按一次
+      selectSource();
+      return;
+    }
+
+    if (state.dialogKind === 'rename') {
+      var renamed = Config.renameSource(state.config, state.dialogSourceId, value);
+      if (!renamed.ok) {
+        dialogHint.textContent = renamed.error;
+        dialogHint.classList.add('is-error');
+        dialogInput.focus();
+        return;
+      }
+      saveConfig();
+      syncSources();
+      closeDialog();
+      osd('已改名：' + renamed.source.label, 2200);
+      return;
+    }
+
+    closeDialog();
+  }
+
   /* ---------- 按键 ---------- */
 
   /** 播不了的时候：确认 / 左右只给一句提示，层不关；上下键照常换台。 */
@@ -803,16 +1092,20 @@
   }
 
   function sourcesKey(code) {
+    var count = state.sources.length + 1;
     switch (code) {
       case 38:
-        state.sourceIndex = (state.sourceIndex - 1 + state.sources.length) % state.sources.length;
+        state.sourceIndex = (state.sourceIndex - 1 + count) % count;
         renderSources();
         scrollToIndex(sourceList, state.sourceIndex);
         return true;
       case 40:
-        state.sourceIndex = (state.sourceIndex + 1) % state.sources.length;
+        state.sourceIndex = (state.sourceIndex + 1) % count;
         renderSources();
         scrollToIndex(sourceList, state.sourceIndex);
+        return true;
+      case 39:
+        manageSource();
         return true;
       case 13:
       case 23:
@@ -836,8 +1129,8 @@
         paintChannels();
         return true;
       case 39:
-        state.column = 'items';
-        paintChannels();
+        if (state.column === 'items') toggleStartup();
+        else { state.column = 'items'; paintChannels(); }
         return true;
       case 13:
       case 23:
@@ -850,6 +1143,7 @@
 
   function toggleMenu() {
     userPressed = true;
+    if (state.mode === 'dialog' || state.mode === 'actions') return;
     if (state.mode === 'video') {
       // 播放 / 暂停时按菜单：直接进换台层（当前源）；源没拉下来才去换源
       if (state.items.length) openChannels();
@@ -870,7 +1164,20 @@
     var code = event.keyCode;
     var handled = false;
 
-    if (code === 82 || code === 93) {
+    if (state.mode === 'dialog') {
+      // 输入法正在拼字时，回车是选词，不是提交
+      if (event.isComposing || code === 229) return;
+      // 输入框自己处理字符、方向键、退格；这里只管确认和返回
+      if (code === 13) {
+        submitDialog();
+        handled = true;
+      } else if (code === 4 || code === 27) {
+        closeDialog();
+        handled = true;
+      } else {
+        return;
+      }
+    } else if (code === 82 || code === 93) {
       toggleMenu();
       handled = true;
     } else if (code === 4 || code === 27) {
@@ -879,6 +1186,8 @@
       handled = errorKeys(code) || videoKey(code);
     } else if (state.mode === 'sources') {
       handled = sourcesKey(code);
+    } else if (state.mode === 'actions') {
+      handled = actionsKey(code);
     } else {
       handled = channelsKey(code);
     }
@@ -890,10 +1199,9 @@
   }
 
   window.__simpleBack = function () {
-    if (state.mode !== 'video') {
-      closePanels();
-      return true;
-    }
+    if (state.mode === 'dialog') { closeDialog(); return true; }
+    if (state.mode === 'actions') { closeActions(); return true; }
+    if (state.mode !== 'video') { closePanels(); return true; }
     return false;
   };
 
@@ -931,6 +1239,7 @@
         clearTimeout(watchdogTimer);
         hideInfo();
         hideSwitching();
+        markWatched();
         if (state.pendingTitle) {
           osd(state.pendingTitle, 1600);
           state.pendingTitle = '';
@@ -998,9 +1307,10 @@
     osdEl.hidden = false;
     sourcePanel.hidden = false;
     channelPanel.hidden = false;
+    actionPanel.hidden = false;
     infoEl.hidden = true;
 
-    if (!Parser || !SDK) {
+    if (!Parser || !SDK || !Config) {
       showSwitching('播放器脚本加载失败');
       return;
     }
@@ -1014,13 +1324,12 @@
     document.documentElement.classList.add('native');
     showSwitching('正在加载…');
 
-    state.sources = loadSources();
-    // 每次启动都从固定的源开始（?m3u= 时优先临时源），不记忆上次的：
-    // 普通入口 = 第一个源；带 src=last 的入口（电视节目）= 最后一个源
-    var startAtLast = params.get('src') === 'last';
-    var startSource = startAtLast
-      ? state.sources[state.sources.length - 1]
-      : state.sources[0];
+    state.config = Config.load(localStorage);
+    state.profileId = Config.profileId(params.get('profile'));
+    syncSources();
+
+    // 每个桌面入口有自己的启动台；没设过就按入口默认（气象=第一个源，看电视=最后一个源）
+    var startSource = startupSource();
     state.activeId = params.get('m3u') ? 'custom:url' : (startSource ? startSource.id : '');
 
     renderSources();
@@ -1034,7 +1343,7 @@
     fetchWithFallback(source)
       .then(function (result) {
         state.activeId = result.source.id;
-        applyItems(result.source, result.items, { autoplay: true });
+        applyItems(result.source, result.items, { autoplay: true, startup: true });
       })
       .catch(function (error) {
         hideSwitching();

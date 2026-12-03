@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#000000">
   <meta name="referrer" content="no-referrer">
 
-  <link rel="stylesheet" href="player/simple.css?v=30">
+  <link rel="stylesheet" href="player/simple.css?v=32">
 </head>
 <body>
   <!-- 进度条：只在按左右键时出现一会儿 -->
@@ -90,7 +90,8 @@
   <div class="panel channels" id="channelPanel" hidden aria-label="换台">
     <div class="panel-head">
       <span class="panel-title" id="channelTitle">换台</span>
-      <span class="panel-hint">左右切栏 · 上下选择 · 确认换台 · 菜单键换源</span>
+      <span class="panel-hint" id="channelStartup">启动：最后观看</span>
+      <span class="panel-hint controls">左右切栏 · 上下选择 · 确认换台 · 右键设启动台 · 菜单键换源</span>
     </div>
     <div class="channel-cols">
       <ul class="rows groups" id="groupList"></ul>
@@ -98,9 +99,29 @@
     </div>
   </div>
 
+  <!-- 操作层：改名 / 删除 -->
+  <div class="panel actions" id="actionPanel" hidden aria-label="节目源操作">
+    <div class="panel-head">
+      <span class="panel-title" id="actionTitle">操作</span>
+      <span class="panel-hint">上下选择 · 确认 · 返回取消</span>
+    </div>
+    <ul class="rows" id="actionList"></ul>
+  </div>
+
+  <!-- 输入层：用盒子自带输入法 -->
+  <div class="dialog" id="dialog" hidden>
+    <div class="dialog-card">
+      <div class="dialog-title" id="dialogTitle"></div>
+      <div class="dialog-hint" id="dialogHint"></div>
+      <input class="dialog-input" id="dialogInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <div class="dialog-keys">确认保存 · 返回取消</div>
+    </div>
+  </div>
+
   <script src="player/sdk.js"></script>
   <script src="https://andrewgoal.github.io/cctv_weather_forecasting_m3u/weather-provider.js"></script>
-  <script src="player/playlist.js?v=30"></script>
-  <script src="player/simple.js?v=30"></script>
+  <script src="player/playlist.js?v=32"></script>
+  <script src="player/tv-config.js?v=32"></script>
+  <script src="player/simple.js?v=32"></script>
 </body>
 </html>

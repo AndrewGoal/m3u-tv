@@ -4,9 +4,14 @@
  * 画面和声音都交给壳里的 ExoPlayer（SurfaceView 硬解），网页只画界面：
  *   左右键   快退 / 快进 10 秒（进度条短暂出现）
  *   上下键   当前分类里循环换台
- *   确认键   播放 / 暂停
+ *   确认键   播放 / 暂停；信息层（暂停 / 错误 / 换台中）里再按一次打开换台层
  *   菜单键   换源层（居中、半透明）
- *   返回键   关面板；没面板时连按两次退出
+ *   返回键   关面板；暂停层里按一次恢复播放；没面板时连按两次退出
+ *
+ * 换台是漏斗：播放 → 确认暂停（提示层）→ 确认打开换台层 → 确认换台；
+ * 暂停层按后退直接恢复播放，换台层里对着当前台确认也恢复播放。
+ * 换台 / 缓冲等待中按确认只是把提示层呼出来（不动播放器），再按确认进换台层；
+ * 这层里按后退只收起提示层。
  *
  * 换源层：上下选源，确认拉取该源（同一个源不重复拉取）并打开换台层；
  *         右键管理（改名 / 删除），最后一行添加新源（系统输入法输入地址）。
@@ -175,6 +180,7 @@
     infoSub.textContent = state.infoText || '';
     infoSub.classList.toggle('is-error', state.infoKind === 'error');
     infoEl.classList.toggle('is-error-mode', state.infoKind === 'error');
+    infoEl.classList.toggle('is-busy-mode', state.infoKind === 'busy');
     infoEl.hidden = false;
   }
 
@@ -778,6 +784,11 @@
     if (!item) return;
     // 选中的就是当前正在播的台：没必要重新连接
     if (state.current && item.url === state.current.url && state.infoKind !== 'error') {
+      // 暂停层里对着当前台确认：恢复播放（暂停只是漏斗第一步）
+      if (!state.playing) {
+        state.infoKind = '';
+        shell('playerPlay');
+      }
       closePanels();
       return;
     }
@@ -1057,22 +1068,31 @@
 
   /* ---------- 按键 ---------- */
 
-  /** 播不了的时候：确认 / 左右只给一句提示，层不关；上下键照常换台。 */
+  /** 播不了的时候：◀▶ 只给一句提示；确认交给 videoKey（信息层已显示，直接进换台层）。 */
   function errorKeys(code) {
     if (state.infoKind !== 'error') return false;
-    if (code === 38 || code === 40) return false;
-    if (code === 13 || code === 23 || code === 37 || code === 39) {
+    if (code === 37 || code === 39) {
       osd('这个频道播不了 · [▲▼] 上下键换台', 2200);
       return true;
     }
-    return true;
+    return false;
+  }
+
+  /** 换台 / 缓冲等待中按确认：把提示层呼出来（播放器已经不管了，只给反馈） */
+  function showBusy() {
+    if (!state.current) return;
+    showInfo('busy', (switchingEl.hidden ? '正在缓冲…' : '正在换台…') + ' · 再按确认打开换台界面');
   }
 
   function videoKey(code) {
     switch (code) {
       case 13:
       case 23:
-        togglePlay();
+        // 漏斗：播放中确认 = 暂停；提示层（暂停 / 错误 / 换台中）里再按确认 = 打开换台层；
+        // 等待中按确认只是把提示层呼出来，播放器不受影响
+        if (state.infoKind) openChannels();
+        else if (state.playing) togglePlay();
+        else showBusy();
         return true;
       case 37:
         seekBy(-10);
@@ -1202,6 +1222,19 @@
     if (state.mode === 'dialog') { closeDialog(); return true; }
     if (state.mode === 'actions') { closeActions(); return true; }
     if (state.mode !== 'video') { closePanels(); return true; }
+    // 暂停层里按后退：直接恢复播放，不算退出动作
+    if (state.infoKind === 'pause') {
+      state.infoKind = '';
+      hideInfo();
+      shell('playerPlay');
+      osd(state.current ? state.current.title : '', 1200);
+      return true;
+    }
+    // 换台 / 缓冲的提示层：只收起提示层，播放器还在加载，不动它
+    if (state.infoKind === 'busy') {
+      hideInfo();
+      return true;
+    }
     return false;
   };
 
@@ -1248,7 +1281,9 @@
       case 'paused':
         // 用户主动暂停：显示台名 + 按键说明（换台/缓冲过程中不弹）
         state.playing = false;
-        if (switchingEl.hidden && state.mode === 'video') showInfo('pause', '已暂停');
+        if (switchingEl.hidden && state.mode === 'video') {
+          showInfo('pause', '已暂停 · 再按确认打开换台界面');
+        }
         break;
       case 'ended':
         state.playing = false;

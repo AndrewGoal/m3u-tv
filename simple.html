@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#000000">
   <meta name="referrer" content="no-referrer">
 
-  <link rel="stylesheet" href="player/simple.css?v=33">
+  <link rel="stylesheet" href="player/simple.css?v=37">
 </head>
 <body>
   <!-- 进度条：只在按左右键时出现一会儿 -->
@@ -58,15 +58,23 @@
           <path d="M104 262h12M110 256v12" stroke="#9fb0c6" stroke-width="2.2" stroke-linecap="round"/>
         </svg>
         <div class="pause-keys" id="infoKeys">
-          <div class="pause-key"><span class="key-glyph">确认</span><span>播放 / 暂停</span></div>
+          <div class="pause-key"><span class="key-glyph">确认</span><span>暂停 · 再按打开换台界面</span></div>
+          <div class="pause-key"><span class="key-glyph">后退</span><span>恢复播放</span></div>
+          <div class="pause-key"><span class="key-glyph">▲ ▼</span><span>上下键换台</span></div>
           <div class="pause-key"><span class="key-glyph">◀ ▶</span><span>快退 / 快进 10 秒</span></div>
-          <div class="pause-key"><span class="key-glyph">▲ ▼</span><span>上一台 / 下一台</span></div>
-          <div class="pause-key"><span class="key-glyph">☰</span><span>换台 · 换源</span></div>
           <div class="pause-key"><span class="key-glyph">⏎</span><span>连按两次退出</span></div>
         </div>
         <div class="pause-keys pause-keys-error" id="infoNotes">
-          <div class="pause-key"><span class="key-glyph">▲ ▼</span><span>换台</span></div>
+          <div class="pause-key"><span class="key-glyph">▲ ▼</span><span>上下键换台</span></div>
+          <div class="pause-key"><span class="key-glyph">确认</span><span>打开换台界面</span></div>
           <div class="pause-key"><span class="key-glyph">☰</span><span>换台 · 换源</span></div>
+          <div class="pause-key"><span class="key-glyph">⏎</span><span>连按两次退出</span></div>
+        </div>
+        <div class="pause-keys pause-keys-busy" id="infoBusy">
+          <div class="pause-key"><span class="key-glyph">确认</span><span>打开换台界面</span></div>
+          <div class="pause-key"><span class="key-glyph">▲ ▼</span><span>上下键换台</span></div>
+          <div class="pause-key"><span class="key-glyph">☰</span><span>换台 · 换源</span></div>
+          <div class="pause-key"><span class="key-glyph">后退</span><span>收起提示</span></div>
           <div class="pause-key"><span class="key-glyph">⏎</span><span>连按两次退出</span></div>
         </div>
       </div>
@@ -122,6 +130,6 @@
   <script src="player/weather-provider.js?v=33"></script>
   <script src="player/playlist.js?v=33"></script>
   <script src="player/tv-config.js?v=33"></script>
-  <script src="player/simple.js?v=33"></script>
+  <script src="player/simple.js?v=35"></script>
 </body>
 </html>

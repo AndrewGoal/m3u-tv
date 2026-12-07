@@ -76,6 +76,7 @@
     infoText: '',
     endedRetries: 0,
     config: null,
+    audioOnly: false,   // 当前节目是纯音频（原生按轨道报告）
     profileId: 'simple',
     actionRows: [],
     actionIndex: 0,
@@ -144,7 +145,7 @@
     switchingTimer = setTimeout(function () {
       if (switchingEl.hidden) return;
       switchingText.textContent = '这个源一直没有画面，换一个台试试';
-      osd('这个源没有响应 · 上下键换台', 5000);
+      osd('这个源没有响应 · 【▲ ▼】换台', 5000);
     }, 15000);
   }
 
@@ -180,7 +181,7 @@
     infoSub.textContent = state.infoText || '';
     infoSub.classList.toggle('is-error', state.infoKind === 'error');
     infoEl.classList.toggle('is-error-mode', state.infoKind === 'error');
-    infoEl.classList.toggle('is-busy-mode', state.infoKind === 'busy');
+    infoEl.classList.toggle('is-busy-mode', state.infoKind === 'busy' || state.infoKind === 'audio');
     infoEl.hidden = false;
   }
 
@@ -204,6 +205,15 @@
 
   function restoreInfo() {
     if (state.infoKind) renderInfo();
+  }
+
+  /** 纯音频播放中：黑幕上给台名和提示（busy 的按键语义），切到视频台自动收回 */
+  function reconcileAudioInfo() {
+    if (state.audioOnly && state.playing) {
+      showInfo('audio', '纯音频频道 · 无画面');
+    } else if (state.infoKind === 'audio') {
+      hideInfo();
+    }
   }
 
   function isHlsUrl(url) {
@@ -247,7 +257,9 @@
 
     return fetch(url + separator + '_=' + Date.now(), {
       cache: 'no-store',
-      credentials: 'same-origin',
+      // 跨域源（如 jsDelivr、raw.githubusercontent）返回 access-control-allow-origin: *，
+      // 带凭证的跨域请求会被浏览器拦掉，直接不带凭证
+      credentials: 'omit',
       signal: controller.signal,
       headers: { Accept: 'application/x-mpegurl, application/vnd.apple.mpegurl, text/plain, */*' }
     }).then(function (response) {
@@ -255,6 +267,9 @@
       return response.text().then(function (text) {
         return { text: text, finalUrl: response.url || url };
       });
+    }).catch(function (error) {
+      console.log('[fetch] 取节目列表失败 ' + url + ' -> ' + ((error && error.message) || error));
+      throw error;
     }).finally(function () {
       clearTimeout(timer);
     });
@@ -299,6 +314,7 @@
           return { source: order[index], items: parseItems(result) };
         })
         .catch(function (error) {
+          console.log('[source] ' + order[index].label + ' 失败：' + ((error && error.message) || error));
           errors.push(error);
           return attempt(index + 1);
         });
@@ -387,7 +403,7 @@
     watchdogTimer = setTimeout(function () {
       if (state.current && state.current.url === item.url && !state.playing) {
         hideSwitching();
-        showInfo('error', '这个频道一直没有画面 · [▲▼] 上下键换台');
+        showInfo('error', '这个频道一直没有画面 · 【▲ ▼】换台');
       }
     }, 32000);
   }
@@ -532,7 +548,7 @@
     state.sourceIndex = Math.max(0, state.sources.indexOf(activeSource()));
     renderSources();
     sourceHint.classList.remove('is-error');
-    sourceHint.textContent = '上下选择 · 确认使用 · 右键管理 · 返回关闭';
+    sourceHint.textContent = '【▲ ▼】选择 · 【确认】使用 · 【▶】管理 · 【后退】关闭';
     sourcePanel.classList.add('is-visible');
     scrollToIndex(sourceList, state.sourceIndex);
   }
@@ -984,7 +1000,7 @@
   function openAddDialog() {
     openInputDialog('add', '', {
       title: '添加节目源',
-      hint: '输入 m3u 地址（http 或 https），确认保存'
+      hint: '输入 m3u 地址（http 或 https），【确认】保存'
     });
   }
 
@@ -993,7 +1009,7 @@
     if (!source) return;
     openInputDialog('rename', source.label, {
       title: '改节目源名字',
-      hint: '输入新名字，确认保存',
+      hint: '输入新名字，【确认】保存',
       sourceId: sourceId
     });
   }
@@ -1072,7 +1088,7 @@
   function errorKeys(code) {
     if (state.infoKind !== 'error') return false;
     if (code === 37 || code === 39) {
-      osd('这个频道播不了 · [▲▼] 上下键换台', 2200);
+      osd('这个频道播不了 · 【▲ ▼】换台', 2200);
       return true;
     }
     return false;
@@ -1081,7 +1097,7 @@
   /** 换台 / 缓冲等待中按确认：把提示层呼出来（播放器已经不管了，只给反馈） */
   function showBusy() {
     if (!state.current) return;
-    showInfo('busy', (switchingEl.hidden ? '正在缓冲…' : '正在换台…') + ' · 再按确认打开换台界面');
+    showInfo('busy', (switchingEl.hidden ? '正在缓冲…' : '正在换台…') + ' · 再按【确认】打开换台界面');
   }
 
   function videoKey(code) {
@@ -1235,6 +1251,11 @@
       hideInfo();
       return true;
     }
+    // 纯音频提示层：音频还在放，只收起提示
+    if (state.infoKind === 'audio') {
+      hideInfo();
+      return true;
+    }
     return false;
   };
 
@@ -1271,6 +1292,8 @@
         clearTimeout(bufferTimer);
         clearTimeout(watchdogTimer);
         hideInfo();
+        // 轨道报告可能晚到这里：纯音频重新把提示层放上来
+        reconcileAudioInfo();
         hideSwitching();
         markWatched();
         if (state.pendingTitle) {
@@ -1278,11 +1301,16 @@
           state.pendingTitle = '';
         }
         break;
+      case 'audioOnly':
+        // 原生按轨道报告：0=有视频轨，1=纯音频（mp3 等）
+        state.audioOnly = !!value;
+        if (state.mode === 'video') reconcileAudioInfo();
+        break;
       case 'paused':
         // 用户主动暂停：显示台名 + 按键说明（换台/缓冲过程中不弹）
         state.playing = false;
         if (switchingEl.hidden && state.mode === 'video') {
-          showInfo('pause', '已暂停 · 再按确认打开换台界面');
+          showInfo('pause', '已暂停 · 再按【确认】打开换台界面');
         }
         break;
       case 'ended':
@@ -1295,7 +1323,7 @@
           play(state.current, { force: true });
         } else {
           hideSwitching();
-          showInfo('error', '这个频道没有信号 · [▲▼] 上下键换台');
+          showInfo('error', '这个频道没有信号 · 【▲ ▼】换台');
         }
         break;
       case 'buffering':
@@ -1316,7 +1344,7 @@
         state.playing = false;
         clearTimeout(watchdogTimer);
         hideSwitching();
-        showInfo('error', '这个频道播不了 · [▲▼] 上下键换台');
+        showInfo('error', '这个频道播不了 · 【▲ ▼】换台');
         break;
       default:
         break;

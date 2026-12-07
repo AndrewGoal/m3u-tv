@@ -232,7 +232,7 @@ public class SimpleActivity extends ShellActivity {
                                 }
                                 lastBackAt = now;
                                 // 和页面里的提示保持一致，用同一套 toast
-                                js("window.__simpleToast && window.__simpleToast('再按一次返回键退出')");
+                                js("window.__simpleToast && window.__simpleToast('再按一次【后退】退出')");
                             }
                         });
                     }

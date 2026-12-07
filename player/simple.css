@@ -159,6 +159,25 @@ body {
   fill: #39424f;
 }
 
+/* 菜单键不在任何信息层的按键列表里，示意图上统一画成不可用 */
+.svg-menu {
+  fill: #39424f;
+}
+
+.svg-menu-text {
+  fill: #7f93b0;
+}
+
+/* 信息层按键说明的分组标签（通用 / 播放界面） */
+.pause-keys-group {
+  font-size: 21px;
+  font-weight: 600;
+  color: #46b6ff;
+  letter-spacing: 6px;
+  text-align: center;
+  padding: 2px 0;
+}
+
 /* 换台 / 缓冲等待中：左右键无效（直播流不能快进退），确认是主操作保持高亮 */
 .pause.is-busy-mode .svg-left,
 .pause.is-busy-mode .svg-right {

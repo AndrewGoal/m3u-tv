@@ -28,6 +28,26 @@ test('默认配置：五个内置源 + 两个独立入口', () => {
   assert.equal(config.profiles.simple.lastWatched, null);
 });
 
+test('两个入口启动规则一致：启动台优先，其次最后观看，都没有就回落到第一个源', () => {
+  const config = Config.createConfig();
+  assert.equal(Config.DEFAULT_SOURCE_MODE, undefined);
+
+  const simple = Config.profileOf(config, 'simple');
+  const tv = Config.profileOf(config, 'tv');
+  assert.equal(Config.startupTarget(simple), null);
+  assert.equal(Config.startupTarget(tv), null);
+
+  const last = { sourceId: 'builtin:iptv-file', group: '中国', title: 'CCTV 1' };
+  simple.lastWatched = last;
+  tv.lastWatched = last;
+  assert.deepEqual(Config.startupTarget(simple), last);
+  assert.deepEqual(Config.startupTarget(tv), last);
+
+  simple.startup = { mode: 'channel', target };
+  assert.deepEqual(Config.startupTarget(simple), target);
+  assert.deepEqual(Config.startupTarget(tv), last);
+});
+
 test('normalize：内置源始终在最前，坏数据和重复地址被丢掉', () => {
   const config = Config.normalize({
     sources: [

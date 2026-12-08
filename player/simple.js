@@ -945,16 +945,14 @@
   function startupSource() {
     if (params.get('m3u')) return state.sources[0] || null;
     if (!state.sources.length) return null;
-    var prof = profile();
-    var target = Config.startupTarget(prof);
+    // 两个入口规则一致：启动台 → 最后观看（都由 startupTarget 决定）；
+    // 目标所在源不在了、或者还没看过任何台，回落到第一个源
+    var target = Config.startupTarget(profile());
     if (target) {
       var found = sourceById(target.sourceId);
       if (found) return found;
-      // 固定台所在的源被删了：直接按「第一个源」回落
-      if (prof.startup.mode === 'channel') return state.sources[0];
     }
-    var mode = Config.DEFAULT_SOURCE_MODE[state.profileId] || 'first';
-    return mode === 'last' ? state.sources[state.sources.length - 1] : state.sources[0];
+    return state.sources[0];
   }
 
   /** 换台层右栏按右键：设为启动台；在已设的台上再按一次切回“最后观看” */
@@ -1528,7 +1526,7 @@
     state.profileId = Config.profileId(params.get('profile'));
     syncSources();
 
-    // 每个桌面入口有自己的启动台；没设过就按入口默认（气象=第一个源，看电视=最后一个源）
+    // 两个入口启动规则一致：有启动台开启动台，否则接最后观看；目标找不到都按漏斗回落
     var startSource = startupSource();
     state.activeId = params.get('m3u') ? 'custom:url' : (startSource ? startSource.id : '');
 

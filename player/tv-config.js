@@ -52,9 +52,6 @@
     '别有洞天', '心旷神怡', '百花齐放', '百家争鸣', '旭日东升', '皓月千里'
   ];
 
-  /** 还没设置启动台时，各入口默认落到第一个 / 最后一个源 */
-  var DEFAULT_SOURCE_MODE = { simple: 'first', tv: 'last' };
-
   function clone(value) {
     return JSON.parse(JSON.stringify(value));
   }
@@ -289,7 +286,6 @@
   return {
     STORAGE_KEY: STORAGE_KEY,
     BUILTIN_SOURCES: BUILTIN_SOURCES,
-    DEFAULT_SOURCE_MODE: DEFAULT_SOURCE_MODE,
     PROFILE_IDS: PROFILE_IDS,
     createConfig: createConfig,
     normalize: normalize,

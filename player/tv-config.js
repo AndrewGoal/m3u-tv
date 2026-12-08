@@ -32,11 +32,15 @@
 
   var WEATHER_M3U_URL = 'https://andrewgoal.github.io/cctv_weather_forecasting_m3u/cctv_weather_forecasting.m3u';
   var IPTV_M3U_URL = 'https://iptv.yang-1989.xyz/playlist.m3u';
+  var GENTLE_LOWLY_M3U_URL = 'https://raw.githubusercontent.com/AndrewGoal/gentle_and_lowly_mp3_download/master/gentle_and_lowly.m3u';
+  var IPTV_CN_M3U_URL = 'https://guovin.github.io/iptv-api/ipv4.m3u';
 
   var BUILTIN_SOURCES = [
     { id: 'builtin:weather-live', label: '气象分析（无滞后，现取）', provider: 'weatherLive', builtin: true },
     { id: 'builtin:weather-file', label: '气象分析（或滞后，兜底）', url: WEATHER_M3U_URL, builtin: true },
-    { id: 'builtin:iptv-file', label: '电视节目（国内外电视台）', url: IPTV_M3U_URL, builtin: true }
+    { id: 'builtin:iptv-file', label: '电视节目（国内外电视台）', url: IPTV_M3U_URL, builtin: true },
+    { id: 'builtin:gentle-lowly', label: '柔和谦卑', url: GENTLE_LOWLY_M3U_URL, builtin: true },
+    { id: 'builtin:iptv-cn', label: '电视节目（国内）', url: IPTV_CN_M3U_URL, builtin: true }
   ];
 
   /** 新节目源的默认名字：四字成语 / 短语 */
@@ -119,7 +123,7 @@
     };
   }
 
-  /** 把存储里的东西收拾干净：三个内置源始终在最前，坏数据直接丢掉 */
+  /** 把存储里的东西收拾干净：五个内置源始终在最前，坏数据直接丢掉 */
   function normalize(raw) {
     var config = createConfig();
     if (!raw || typeof raw !== 'object') return config;

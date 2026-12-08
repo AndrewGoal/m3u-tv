@@ -15,12 +15,14 @@ function fakeStorage() {
 
 const target = { sourceId: 'builtin:iptv-file', group: '•中國「Relay」', title: 'CCTV 1 综合「Relay」' };
 
-test('默认配置：三个内置源 + 两个独立入口', () => {
+test('默认配置：五个内置源 + 两个独立入口', () => {
   const config = Config.createConfig();
-  assert.equal(config.sources.length, 3);
+  assert.equal(config.sources.length, 5);
   assert.deepEqual(config.sources.map((s) => s.id), [
-    'builtin:weather-live', 'builtin:weather-file', 'builtin:iptv-file'
+    'builtin:weather-live', 'builtin:weather-file', 'builtin:iptv-file',
+    'builtin:gentle-lowly', 'builtin:iptv-cn'
   ]);
+  assert.deepEqual(config.sources.slice(3).map((s) => s.label), ['柔和谦卑', '电视节目（国内）']);
   assert.equal(config.profiles.simple.startup.mode, 'last');
   assert.equal(config.profiles.tv.startup.mode, 'last');
   assert.equal(config.profiles.simple.lastWatched, null);
@@ -36,16 +38,17 @@ test('normalize：内置源始终在最前，坏数据和重复地址被丢掉',
       { id: 'user:4', label: '', url: 'https://b.example/list.m3u' }
     ]
   });
-  assert.equal(config.sources.length, 5);
-  assert.deepEqual(config.sources.slice(0, 3).map((s) => s.id), [
-    'builtin:weather-live', 'builtin:weather-file', 'builtin:iptv-file'
+  assert.equal(config.sources.length, 7);
+  assert.deepEqual(config.sources.slice(0, 5).map((s) => s.id), [
+    'builtin:weather-live', 'builtin:weather-file', 'builtin:iptv-file',
+    'builtin:gentle-lowly', 'builtin:iptv-cn'
   ]);
   assert.equal(config.sources[0].label, '气象分析（无滞后，现取）');
-  assert.deepEqual(config.sources.slice(3).map((s) => s.url), [
+  assert.deepEqual(config.sources.slice(5).map((s) => s.url), [
     'https://a.example/list.m3u', 'https://b.example/list.m3u'
   ]);
-  assert.equal(config.sources[3].label, '风起云涌');
-  assert.equal(config.sources[4].label, 'm3u 源');
+  assert.equal(config.sources[5].label, '风起云涌');
+  assert.equal(config.sources[6].label, 'm3u 源');
 });
 
 test('addSource：只收 http(s)、去重、默认四字名', () => {
@@ -65,7 +68,7 @@ test('addSource：只收 http(s)、去重、默认四字名', () => {
 
   const named = Config.addSource(config, 'https://b.example/list.m3u', '  自定义名字  ');
   assert.equal(named.source.label, '自定义名字');
-  assert.equal(config.sources.length, 5);
+  assert.equal(config.sources.length, 7);
 });
 
 test('内置源不能删、不能改名；自定义源可以', () => {
@@ -81,7 +84,7 @@ test('内置源不能删、不能改名；自定义源可以', () => {
   assert.equal(custom.label, '柳暗花明');
 
   assert.equal(Config.removeSource(config, custom.id).ok, true);
-  assert.equal(config.sources.length, 3);
+  assert.equal(config.sources.length, 5);
 });
 
 test('resolveStartup：严格同名，台/分类不见了按阶梯回落', () => {

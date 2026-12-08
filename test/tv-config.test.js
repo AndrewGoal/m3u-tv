@@ -13,7 +13,7 @@ function fakeStorage() {
   };
 }
 
-const target = { sourceId: 'builtin:iptv-file', group: '•中國「Relay」', title: 'CCTV 1 综合「Relay」' };
+const target = { sourceId: 'builtin:iptv-file', group: '•中國「Relay」', title: 'CCTV 1 综合「Relay」', index: 0 };
 
 test('默认配置：五个内置源 + 两个独立入口', () => {
   const config = Config.createConfig();
@@ -132,6 +132,45 @@ test('resolveStartup 不做模糊匹配（多余空格也算不同）', () => {
   assert.equal(Config.resolveStartup(groups, { group: '中国', title: ' CCTV 1' }), groups[0].items[0]);
 });
 
+test('启动台身份最后一级是“当前分类下的频道序号”：重名台各算各的', () => {
+  const first = { title: 'CCTV 1', group: '中国', url: 'http://a/1' };
+  const other = { title: 'CCTV 2', group: '中国', url: 'http://a/2' };
+  const second = { title: 'CCTV 1', group: '中国', url: 'http://a/3' };
+  const groups = [{ name: '中国', items: [first, other, second] }];
+
+  assert.equal(Config.resolveStartup(groups, { group: '中国', title: 'CCTV 1', index: 0 }), first);
+  assert.equal(Config.resolveStartup(groups, { group: '中国', title: 'CCTV 1', index: 2 }), second);
+
+  // 序号对不上（源里插台 / 删台）：退回本分类第一个同名台
+  assert.equal(Config.resolveStartup(groups, { group: '中国', title: 'CCTV 1', index: 1 }), first);
+  assert.equal(Config.resolveStartup(groups, { group: '中国', title: 'CCTV 1', index: 99 }), first);
+  // 旧配置没有 index：当作 0，仍然按台名找得到
+  assert.equal(Config.resolveStartup(groups, { group: '中国', title: 'CCTV 1' }), first);
+  assert.equal(Config.resolveStartup(groups, { group: '中国', title: 'CCTV 2' }), other);
+});
+
+test('normalizeTarget：序号缺失或非法时补 0，合法序号保留', () => {
+  const storage = fakeStorage();
+  const config = Config.createConfig();
+  config.profiles.simple.startup = {
+    mode: 'channel',
+    target: { sourceId: 'builtin:iptv-file', group: '中国', title: 'CCTV 1' }
+  };
+  config.profiles.simple.lastWatched = {
+    sourceId: 'builtin:iptv-file', group: '中国', title: 'CCTV 1', index: 3, at: 9
+  };
+  Config.save(storage, config);
+
+  const restored = Config.load(storage);
+  assert.equal(restored.profiles.simple.startup.target.index, 0);
+  assert.equal(restored.profiles.simple.lastWatched.index, 3);
+
+  const bad = Config.normalize({
+    profiles: { simple: { startup: { mode: 'channel', target: { sourceId: 's', group: 'g', title: 't', index: -4 } } } }
+  });
+  assert.equal(bad.profiles.simple.startup.target.index, 0);
+});
+
 test('两个入口的启动台和最后观看互不影响，并且能落盘还原', () => {
   const storage = fakeStorage();
   const config = Config.load(storage);
@@ -155,11 +194,12 @@ test('两个入口的启动台和最后观看互不影响，并且能落盘还�
   assert.equal(Config.profileOf(restored, 'nope').startup.mode, 'channel');
 });
 
-test('isStartupItem 只认固定台，不认最后观看', () => {
+test('isStartupItem 只认固定台，不认最后观看，且要序号也对上', () => {
   const profile = { startup: { mode: 'channel', target }, lastWatched: target };
-  assert.equal(Config.isStartupItem(profile, target.sourceId, target.group, { title: target.title }), true);
-  assert.equal(Config.isStartupItem(profile, 'builtin:weather-file', target.group, { title: target.title }), false);
+  assert.equal(Config.isStartupItem(profile, target.sourceId, target.group, { title: target.title }, 0), true);
+  assert.equal(Config.isStartupItem(profile, target.sourceId, target.group, { title: target.title }, 1), false);
+  assert.equal(Config.isStartupItem(profile, 'builtin:weather-file', target.group, { title: target.title }, 0), false);
 
   profile.startup = { mode: 'last', target: null };
-  assert.equal(Config.isStartupItem(profile, target.sourceId, target.group, { title: target.title }), false);
+  assert.equal(Config.isStartupItem(profile, target.sourceId, target.group, { title: target.title }, 0), false);
 });

@@ -8,11 +8,14 @@
  *     version: 1,
  *     sources: [ { id, label, url|provider, builtin? } ],
  *     profiles: {
- *       simple: { startup: { mode: 'last'|'channel', target: {sourceId,group,title}|null },
- *                 lastWatched: {sourceId,group,title,at}|null },
+ *       simple: { startup: { mode: 'last'|'channel', target: {sourceId,group,title,index}|null },
+ *                 lastWatched: {sourceId,group,title,index,at}|null },
  *       tv: { ... }
  *     }
  *   }
+ *
+ * 台的完整身份 = 源 + 分类名 + 台名 + 当前分类下的频道序号（0 起）。
+ * 最后一级用来区分同一分类里的重名台；旧配置没有 index 时补 0。
  *
  * 节目源数组由两个入口共享；startup / lastWatched 各自独立。
  */
@@ -85,7 +88,9 @@
     var group = String(raw.group == null ? '' : raw.group);
     var title = String(raw.title == null ? '' : raw.title);
     if (!sourceId || !group || !title) return null;
-    var target = { sourceId: sourceId, group: group, title: title };
+    var index = Number(raw.index);
+    if (!isFinite(index) || index < 0) index = 0;
+    var target = { sourceId: sourceId, group: group, title: title, index: Math.floor(index) };
     if (typeof raw.at === 'number') target.at = raw.at;
     return target;
   }
@@ -256,7 +261,8 @@
 
   /**
    * 在已加载的分类里定位启动台。
-   * 严格按 源 + 分类名 + 台名 匹配，不做模糊：
+   * 严格按 源 + 分类名 + 台名 + 当前分类下的频道序号 匹配，不做模糊：
+   *   序号对不上（源里插台 / 删台）→ 本分类第一个同名台
    *   台不见了 → 所在分类的第一个台
    *   分类不见了 → 第一个分类的第一个台
    */
@@ -265,9 +271,16 @@
     var first = groups[0].items && groups[0].items[0];
     if (!target) return first || null;
 
+    var targetIndex = typeof target.index === 'number' && target.index >= 0 ? target.index : 0;
     for (var i = 0; i < groups.length; i += 1) {
       if (groups[i].name !== target.group) continue;
       var items = groups[i].items || [];
+
+      // 最末一级：分类内序号和台名都对得上，就是它（同名台靠序号区分）
+      if (items[targetIndex] && items[targetIndex].title === target.title) {
+        return items[targetIndex];
+      }
+      // 序号变了：退回本分类第一个同名台
       for (var j = 0; j < items.length; j += 1) {
         if (items[j].title === target.title) return items[j];
       }
@@ -276,11 +289,12 @@
     return first || null;
   }
 
-  function isStartupItem(profile, sourceId, group, item) {
+  function isStartupItem(profile, sourceId, group, item, index) {
     if (!profile || !item) return false;
     var target = profile.startup && profile.startup.mode === 'channel' ? profile.startup.target : null;
-    return !!target && target.sourceId === sourceId &&
-      target.group === group && target.title === item.title;
+    if (!target || target.sourceId !== sourceId || target.group !== group || target.title !== item.title) return false;
+    var targetIndex = typeof target.index === 'number' && target.index >= 0 ? target.index : 0;
+    return targetIndex === (typeof index === 'number' ? index : 0);
   }
 
   return {

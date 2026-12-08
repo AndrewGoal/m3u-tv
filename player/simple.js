@@ -841,10 +841,8 @@
       itemRow.classList.toggle('is-focus', i === state.itemIndex && state.column === 'items');
       itemRow.classList.toggle('is-playing', !!(current && item && current.url === item.url));
       itemRow.classList.toggle('is-startup', !!(
-        target && state.source && group && item &&
-        target.sourceId === state.source.id &&
-        target.group === group.name &&
-        target.title === item.title
+        state.source && group && item &&
+        Config.isStartupItem(prof, state.source.id, group.name, item, i)
       ));
     }
 
@@ -963,13 +961,19 @@
     if (!group || !item || !state.source) return;
 
     var prof = profile();
-    if (Config.isStartupItem(prof, state.source.id, group.name, item)) {
+    if (Config.isStartupItem(prof, state.source.id, group.name, item, state.itemIndex)) {
       prof.startup = { mode: 'last', target: null };
       osd('启动：最后观看的电视台', 2000);
     } else {
       prof.startup = {
         mode: 'channel',
-        target: { sourceId: state.source.id, group: group.name, title: item.title }
+        // 最后一级是两个入口里唯一能区分同一分类重名台的东西
+        target: {
+          sourceId: state.source.id,
+          group: group.name,
+          title: item.title,
+          index: state.itemIndex
+        }
       };
       osd('启动：' + item.title, 2000);
     }
@@ -977,18 +981,35 @@
     paintChannels();
   }
 
+  /** 当前台在本分类里的序号（0 起），和源 / 分类名 / 台名一起构成完整身份 */
+  function currentChannelIndex() {
+    if (!state.current) return 0;
+    var groupName = state.current.group || '未分组';
+    for (var i = 0; i < state.groups.length; i += 1) {
+      if (state.groups[i].name !== groupName) continue;
+      var items = state.groups[i].items;
+      for (var j = 0; j < items.length; j += 1) {
+        if (items[j].url === state.current.url) return j;
+      }
+    }
+    return 0;
+  }
+
   /** 首帧出来才记“最后观看”，避免把播不出来的台记进去 */
   function markWatched() {
     if (!state.current || !state.source) return;
     var prof = profile();
     var groupName = state.current.group || '未分组';
+    var index = currentChannelIndex();
     var last = prof.lastWatched;
     if (last && last.sourceId === state.source.id &&
-        last.group === groupName && last.title === state.current.title) return;
+        last.group === groupName && last.title === state.current.title &&
+        last.index === index) return;
     prof.lastWatched = {
       sourceId: state.source.id,
       group: groupName,
       title: state.current.title,
+      index: index,
       at: Date.now()
     };
     saveConfig();

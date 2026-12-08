@@ -145,6 +145,13 @@ body {
   display: none;
 }
 
+/* 播不了 / 换台中：按键说明单列，按键定宽，说明文字像暂停层一样对齐 */
+.pause-keys-error .pause-key .key-glyph,
+.pause-keys-busy .pause-key .key-glyph {
+  flex: none;
+  width: 92px;
+}
+
 /* 纯音频播放中：提示层 + 常驻进度条 = 虚拟画面，确认=暂停，左右键可快进退 */
 .pause.is-audio-mode .pause-keys {
   display: none;
@@ -262,9 +269,6 @@ body {
   fill: #39424f;
 }
 
-/* 播不了时只保留两条提示：菜单、返回 */
-
-
 .pause.is-error-mode .pause-notes {
   display: flex;
   flex-wrap: wrap;
@@ -379,19 +383,6 @@ body {
 /* 空位用来占住 4 行 3 列的表格网格 */
 .pause-keys-grid .pause-key.is-empty {
   visibility: hidden;
-}
-
-/* 按键说明按场景分组：组标题居中，下面每行左右成对（错误/等待层仍在用） */
-.keys-group {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.keys-row {
-  display: flex;
-  justify-content: center;
-  gap: 48px;
 }
 
 /* 直播节目没有「菜单调速」这一行，非直播才显示 */

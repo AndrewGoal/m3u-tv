@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#000000">
   <meta name="referrer" content="no-referrer">
 
-  <link rel="stylesheet" href="player/simple.css?v=53">
+  <link rel="stylesheet" href="player/simple.css?v=54">
 </head>
 <body>
   <!-- 进度条：只在按左右键时出现一会儿 -->
@@ -73,19 +73,14 @@
           <div class="pause-key is-empty" aria-hidden="true"></div>
         </div>
         <div class="pause-keys pause-keys-error" id="infoNotes">
-          <div class="keys-row">
-            <div class="pause-key"><span class="key-glyph">▲ ▼</span><span>上下键换台</span></div>
-            <div class="pause-key"><span class="key-glyph">确认</span><span>打开换台界面</span></div>
-          </div>
+          <div class="pause-key"><span class="key-glyph">▲ ▼</span><span>换台</span></div>
+          <div class="pause-key"><span class="key-glyph">确认</span><span>换台界面</span></div>
+          <div class="pause-key"><span class="key-glyph">后退</span><span>两次退出</span></div>
         </div>
         <div class="pause-keys pause-keys-busy" id="infoBusy">
-          <div class="keys-row">
-            <div class="pause-key"><span class="key-glyph">确认</span><span>打开换台界面</span></div>
-            <div class="pause-key"><span class="key-glyph">后退</span><span>收起提示</span></div>
-          </div>
-          <div class="keys-row">
-            <div class="pause-key"><span class="key-glyph">▲ ▼</span><span>上下键换台</span></div>
-          </div>
+          <div class="pause-key"><span class="key-glyph">▲ ▼</span><span>换台</span></div>
+          <div class="pause-key"><span class="key-glyph">确认</span><span>换台界面</span></div>
+          <div class="pause-key"><span class="key-glyph">后退</span><span>继续等</span></div>
         </div>
         <!-- 纯音频播放中：进度条 + 这层 = 虚拟画面。确认=暂停；后退不关层，连按两下退出 -->
         <div class="pause-keys pause-keys-audio" id="infoKeysAudio">

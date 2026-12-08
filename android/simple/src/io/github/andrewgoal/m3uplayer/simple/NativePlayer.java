@@ -15,6 +15,7 @@ import java.util.Locale;
 
 import androidx.media3.common.C;
 import androidx.media3.common.Format;
+import androidx.media3.common.Tracks;
 import androidx.media3.exoplayer.DecoderReuseEvaluation;
 import androidx.media3.exoplayer.analytics.AnalyticsListener;
 import androidx.media3.exoplayer.upstream.BandwidthMeter;
@@ -40,7 +41,7 @@ import androidx.media3.exoplayer.ExoPlayer;
 final class NativePlayer {
 
     interface Listener {
-        /** type: ready / playing / paused / ended / error / buffering；a: 时长(ms) 或 1/0 */
+        /** type: ready / playing / paused / ended / error / buffering / audioOnly；a: 时长(ms)、1/0 或 有无视频轨(0/1) */
         void onState(String type, long a);
 
         /** 每 500ms 汇报一次进度和网速（字节/秒），页面不用自己轮询。 */
@@ -55,6 +56,8 @@ final class NativePlayer {
     private ExoPlayer player;
     private long lastDuration = 0;
     private int liveRetries = 0;
+    /** 当前节目有没有视频轨。false = 还没有轨道信息，或确实是纯音频。 */
+    private boolean hasVideo = false;
     /** 平滑后的实际下载速度（字节/秒）：优先用带宽估算，它一有样本就更新。 */
     private volatile long speedBps = 0;
     private volatile long meterBps = 0;
@@ -136,6 +139,27 @@ final class NativePlayer {
     };
 
     private final Player.Listener events = new Player.Listener() {
+        @Override
+        public void onTracksChanged(Tracks tracks) {
+            // 纯音频（含纯 mp3 的 m3u）永远不会在 SurfaceView 上画帧，
+            // 黑幕必须一直盖着，否则会露出上一台的定格画面。
+            boolean video = false;
+            if (tracks != null) {
+                for (int i = 0; i < tracks.getGroups().size(); i++) {
+                    if (tracks.getGroups().get(i).getType() == C.TRACK_TYPE_VIDEO) {
+                        video = true;
+                        break;
+                    }
+                }
+            }
+            if (video != hasVideo) log("tracks video=" + video);
+            hasVideo = video;
+            // onTracksChanged 本身只在实际换节目/轨道变化时触发，直接报告，
+            // 不能只发“有变化”的（open() 已把 hasVideo 重置为 false，
+            // 纯音频轨道报告 false 与重置后的初值相同，永远等不到变化）
+            emit("audioOnly", video ? 0 : 1);
+        }
+
         @Override
         public void onPlaybackStateChanged(int state) {
             log("state=" + state);
@@ -247,6 +271,7 @@ final class NativePlayer {
             lastDuration = 0;
             speedBps = 0;
             liveRetries = 0;
+            hasVideo = false;   // 新节目从“未知”开始，等 onTracksChanged 报告
             main.removeCallbacks(ticker);
             main.post(ticker);
         } catch (Exception error) {
@@ -266,6 +291,14 @@ final class NativePlayer {
         if (player == null) return;
         try {
             player.setPlayWhenReady(false);
+        } catch (Exception ignored) { }
+    }
+
+    /** 播放速度（0.25–4.0），非直播节目用。 */
+    void setSpeed(float speed) {
+        if (player == null) return;
+        try {
+            player.setPlaybackSpeed(speed);
         } catch (Exception ignored) { }
     }
 

@@ -1,7 +1,9 @@
 package io.github.andrewgoal.m3uplayer.simple;
 
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
+import android.net.Uri;
 import android.os.SystemClock;
 import android.view.KeyEvent;
 import android.view.SurfaceView;
@@ -38,6 +40,10 @@ public class SimpleActivity extends ShellActivity {
     private View blackout;
     private NativePlayer player;
     private long lastBackAt = 0;
+    /** 原生播放器报告：当前节目是否纯音频（没有视频轨）。 */
+    private boolean audioOnly = false;
+    /** 原生播放器最近一次报告的播放状态（playing / paused / 其他）。 */
+    private String playerState = "";
 
     /** 网页据此区分两个桌面入口的启动台 / 最后观看 */
     protected String profileId() {
@@ -48,7 +54,24 @@ public class SimpleActivity extends ShellActivity {
     protected String defaultUrl() {
         // 每次启动都带一个时间戳：页面现在来自本地 assets，时间戳留着只是为了
         // 不撞 WebView 缓存；css/js 的 ?v= 同理。
-        return DEFAULT_URL + "&profile=" + profileId() + "&_=" + System.currentTimeMillis();
+        String url = DEFAULT_URL + "&profile=" + profileId() + "&_=" + System.currentTimeMillis();
+        // 调试入口：adb am start -e m3u <地址> 直接指定自定义 m3u。
+        // 单独走一个 extra，避免 am 命令行对带 & 的 URL 参数做截断。
+        Intent intent = getIntent();
+        if (intent != null) {
+            String m3u = intent.getStringExtra("m3u");
+            if (m3u != null && !m3u.trim().isEmpty()) {
+                url += "&m3u=" + Uri.encode(m3u.trim());
+            }
+        }
+        return url;
+    }
+
+    /** 有视频轨且正在播/暂停才让出 SurfaceView；纯音频全程黑幕，不留旧帧。 */
+    private void reconcileBlackout() {
+        if (blackout == null) return;
+        boolean picture = ("playing".equals(playerState) || "paused".equals(playerState)) && !audioOnly;
+        blackout.setVisibility(picture ? View.GONE : View.VISIBLE);
     }
 
     @Override
@@ -75,13 +98,15 @@ public class SimpleActivity extends ShellActivity {
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
-                        // 有画面（播放中/暂停）才让出 SurfaceView，其余时候全黑
-                        if (blackout != null) {
-                            if ("playing".equals(type) || "paused".equals(type)) {
-                                blackout.setVisibility(View.GONE);
-                            } else if ("error".equals(type)) {
-                                blackout.setVisibility(View.VISIBLE);
-                            }
+                        if ("audioOnly".equals(type)) {
+                            // 纯音频没有帧可画，黑幕必须一直盖着；
+                            // 轨道信息可能晚于 playing 到达，这里重算一次
+                            audioOnly = value != 0;
+                            reconcileBlackout();
+                        } else {
+                            playerState = type;
+                            if ("error".equals(type)) audioOnly = false;
+                            reconcileBlackout();
                         }
                         js("window.__nativeEvent && window.__nativeEvent('" + type + "'," + value + ")");
                     }
@@ -137,6 +162,16 @@ public class SimpleActivity extends ShellActivity {
                 @Override
                 public void run() {
                     if (player != null) player.pause();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void playerSetSpeed(final float speed) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (player != null) player.setSpeed(speed);
                 }
             });
         }

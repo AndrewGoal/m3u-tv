@@ -145,6 +145,84 @@ body {
   display: none;
 }
 
+/* 纯音频播放中：提示层 + 常驻进度条 = 虚拟画面，确认=暂停，左右键可快进退 */
+.pause.is-audio-mode .pause-keys {
+  display: none;
+}
+
+/* 纯音频播放中：进度条是虚拟画面的一部分，常驻底部：整层上移避开它 */
+.pause.is-audio-mode {
+  padding-bottom: 30px;
+}
+
+/* 纯音频层整体缩小：标题/副标题/按键说明都收一档，一列排布后不碰进度条 */
+.pause.is-audio-mode .pause-title {
+  font-size: 34px;
+}
+
+.pause.is-audio-mode .pause-sub {
+  font-size: 20px;
+  letter-spacing: 0.04em;
+}
+
+.pause.is-audio-mode .pause-body {
+  margin-top: 10px;
+  padding-top: 12px;
+  gap: 28px;
+}
+
+.pause.is-audio-mode .pause-keys {
+  gap: 10px;
+}
+
+.pause.is-audio-mode .pause-key {
+  font-size: 24px;
+  gap: 12px;
+}
+
+.pause.is-audio-mode .pause-key .key-glyph {
+  min-width: 60px;
+  height: 42px;
+  padding: 0 10px;
+  border-radius: 10px;
+  font-size: 19px;
+}
+
+/* 纯音频模式没有后退提示：示意图上的后退键画成不可用 */
+.pause.is-audio-mode .svg-back {
+  fill: #39424f;
+}
+
+.pause.is-audio-mode .svg-back-text {
+  fill: #7f93b0;
+}
+
+.pause .pause-keys-audio {
+  display: none;
+}
+
+.pause.is-audio-mode .pause-keys-audio {
+  display: flex;
+}
+
+/* 菜单键在纯音频模式是播放速度，画成可用 */
+.pause.is-audio-mode .svg-menu {
+  fill: #46b6ff;
+}
+
+.pause.is-audio-mode .svg-menu-text {
+  fill: #04202f;
+}
+
+/* 非直播节目（音频/视频文件）：菜单是播放速度选择，示意图上高亮 */
+.pause:not(.is-live) .svg-menu {
+  fill: #46b6ff;
+}
+
+.pause:not(.is-live) .svg-menu-text {
+  fill: #04202f;
+}
+
 .pause.is-busy-mode .pause-keys.pause-keys-error {
   display: none;
 }
@@ -258,7 +336,72 @@ body {
 .pause-keys {
   display: flex;
   flex-direction: column;
-  gap: 19px;
+  gap: 18px;
+}
+
+/* 暂停层按键说明：4 行 × 3 列表格（表头一行 + 三行内容），按键定宽保证纵向对齐 */
+.pause-keys-grid {
+  display: grid;
+  grid-template-columns: repeat(3, max-content);
+  justify-content: center;
+  align-items: center;
+  gap: 14px 56px;
+}
+
+.keys-col-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--accent);
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* 表头两侧的横线，写成 ─ 标题 ─ 的样子 */
+.keys-col-head::before,
+.keys-col-head::after {
+  content: "";
+  flex: 1;
+  min-width: 16px;
+  height: 1px;
+  background: var(--line-strong);
+}
+
+/* 表格里每格 = 按键 + 说明；按键列固定宽度，同列说明文字才对得齐 */
+.pause-keys-grid .pause-key .key-glyph {
+  flex: none;
+  width: 92px;
+}
+
+/* 空位用来占住 4 行 3 列的表格网格 */
+.pause-keys-grid .pause-key.is-empty {
+  visibility: hidden;
+}
+
+/* 按键说明按场景分组：组标题居中，下面每行左右成对（错误/等待层仍在用） */
+.keys-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.keys-row {
+  display: flex;
+  justify-content: center;
+  gap: 48px;
+}
+
+/* 直播节目没有「菜单调速」这一行，非直播才显示 */
+.pause.is-live .keys-row-menu {
+  display: none;
+}
+
+/* 菜单行隐藏后，第 4 行的空位也收掉，别留下一条空行 */
+.pause.is-live .pause-keys-grid .is-empty {
+  display: none;
 }
 
 .pause-key {
@@ -303,7 +446,7 @@ body {
   position: fixed;
   z-index: 105;
   left: 50%;
-  bottom: 46px;
+  bottom: 24px;
   width: min(760px, 64vw);
   transform: translate(-50%, 10px);
   display: flex;
@@ -379,11 +522,29 @@ body {
   transform: translate(-50%, 0);
 }
 
+/* 非直播节目的当前倍速：右上角角标，纯音频 / 纯视频统一 */
+.speed-badge {
+  position: fixed;
+  z-index: 115;
+  top: 26px;
+  right: 30px;
+  padding: 8px 20px;
+  border-radius: 999px;
+  border: 1px solid rgba(70, 182, 255, 0.55);
+  background: rgba(6, 10, 18, 0.78);
+  color: #cfe9ff;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 /* ---------- 面板通用 ---------- */
 
 .panel {
   position: fixed;
-  z-index: 100;
+  z-index: 106;
   color: var(--text);
   opacity: 0;
   visibility: hidden;
@@ -511,6 +672,29 @@ body {
 }
 
 .panel.sources .rows {
+  flex: 1;
+  min-height: 0;
+}
+
+/* ---------- 播放速度层：居中（复用换源层的观感） ---------- */
+
+.panel.speed {
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(560px, 78vw);
+  /* 收高：底部让出常驻进度条的位置，避免透出来显得被挡 */
+  max-height: 60vh;
+  display: flex;
+  flex-direction: column;
+  padding: 22px 20px 18px;
+  border-radius: 20px;
+  border: 1px solid var(--line-strong);
+  background: rgba(5, 9, 16, 0.9);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+}
+
+.panel.speed .rows {
   flex: 1;
   min-height: 0;
 }

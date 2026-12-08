@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#000000">
   <meta name="referrer" content="no-referrer">
 
-  <link rel="stylesheet" href="player/simple.css?v=41">
+  <link rel="stylesheet" href="player/simple.css?v=53">
 </head>
 <body>
   <!-- 进度条：只在按左右键时出现一会儿 -->
@@ -20,6 +20,9 @@
 
   <!-- 状态提示 -->
   <div class="osd" id="osd" hidden></div>
+
+  <!-- 非直播节目的当前倍速（右上角） -->
+  <div class="speed-badge" id="speedBadge" hidden></div>
 
   <!-- 换台过渡层：盖住 WebView 自带的灰色播放占位图 -->
   <div class="switching" id="switching" hidden>
@@ -55,24 +58,41 @@
           <circle cx="110" cy="262" r="14" fill="#2b313b" stroke="#55606f" stroke-width="1.5"/>
           <path d="M104 262h12M110 256v12" stroke="#9fb0c6" stroke-width="2.2" stroke-linecap="round"/>
         </svg>
-        <div class="pause-keys" id="infoKeys">
-          <div class="pause-key"><span class="key-glyph">确认</span><span>打开换台界面</span></div>
+        <div class="pause-keys pause-keys-grid" id="infoKeys">
+          <div class="keys-col-head">当前界面</div>
+          <div class="keys-col-head">通用</div>
+          <div class="keys-col-head">播放界面</div>
+          <div class="pause-key"><span class="key-glyph">确认</span><span>换台界面</span></div>
+          <div class="pause-key"><span class="key-glyph">▲ ▼</span><span>换台</span></div>
+          <div class="pause-key"><span class="key-glyph">确认</span><span>暂停/帮助</span></div>
           <div class="pause-key"><span class="key-glyph">后退</span><span>恢复播放</span></div>
-          <div class="pause-keys-group">通用</div>
-          <div class="pause-key"><span class="key-glyph">▲ ▼</span><span>上下键换台</span></div>
-          <div class="pause-key"><span class="key-glyph">◀ ▶</span><span>快退 / 快进 10 秒</span></div>
-          <div class="pause-keys-group">播放界面</div>
-          <div class="pause-key"><span class="key-glyph">确认</span><span>暂停</span></div>
-          <div class="pause-key"><span class="key-glyph">后退</span><span>连按两次退出</span></div>
+          <div class="pause-key"><span class="key-glyph">◀ ▶</span><span>退/进 10 秒</span></div>
+          <div class="pause-key"><span class="key-glyph">后退</span><span>两次退出</span></div>
+          <div class="pause-key is-empty" aria-hidden="true"></div>
+          <div class="pause-key keys-row-menu"><span class="key-glyph">菜单</span><span>调速</span></div>
+          <div class="pause-key is-empty" aria-hidden="true"></div>
         </div>
         <div class="pause-keys pause-keys-error" id="infoNotes">
-          <div class="pause-key"><span class="key-glyph">▲ ▼</span><span>上下键换台</span></div>
-          <div class="pause-key"><span class="key-glyph">确认</span><span>打开换台界面</span></div>
+          <div class="keys-row">
+            <div class="pause-key"><span class="key-glyph">▲ ▼</span><span>上下键换台</span></div>
+            <div class="pause-key"><span class="key-glyph">确认</span><span>打开换台界面</span></div>
+          </div>
         </div>
         <div class="pause-keys pause-keys-busy" id="infoBusy">
-          <div class="pause-key"><span class="key-glyph">确认</span><span>打开换台界面</span></div>
-          <div class="pause-key"><span class="key-glyph">▲ ▼</span><span>上下键换台</span></div>
-          <div class="pause-key"><span class="key-glyph">后退</span><span>收起提示</span></div>
+          <div class="keys-row">
+            <div class="pause-key"><span class="key-glyph">确认</span><span>打开换台界面</span></div>
+            <div class="pause-key"><span class="key-glyph">后退</span><span>收起提示</span></div>
+          </div>
+          <div class="keys-row">
+            <div class="pause-key"><span class="key-glyph">▲ ▼</span><span>上下键换台</span></div>
+          </div>
+        </div>
+        <!-- 纯音频播放中：进度条 + 这层 = 虚拟画面。确认=暂停；后退不关层，连按两下退出 -->
+        <div class="pause-keys pause-keys-audio" id="infoKeysAudio">
+          <div class="pause-key"><span class="key-glyph">确认</span><span>暂停</span></div>
+          <div class="pause-key"><span class="key-glyph">▲ ▼</span><span>换台</span></div>
+          <div class="pause-key"><span class="key-glyph">◀ ▶</span><span>退/进10秒</span></div>
+          <div class="pause-key"><span class="key-glyph">菜单</span><span>调速</span></div>
         </div>
       </div>
     </div>
@@ -91,12 +111,21 @@
     </div>
   </div>
 
+  <!-- 播放速度层：非直播节目（音频/视频文件）专用，居中 -->
+  <div class="panel speed" id="speedPanel" hidden aria-label="播放速度">
+    <div class="panel-head">
+      <span class="panel-title">播放速度</span>
+      <span class="panel-hint">【▲ ▼】选择 · 【确认】应用 · 【后退】关闭</span>
+    </div>
+    <ul class="rows" id="speedList"></ul>
+  </div>
+
   <!-- 换台层：靠左，两级联动 -->
   <div class="panel channels" id="channelPanel" hidden aria-label="换台">
     <div class="panel-head">
       <span class="panel-title" id="channelTitle">换台</span>
       <span class="panel-hint" id="channelStartup">启动：最后观看</span>
-      <span class="panel-hint controls">【◀ ▶】切栏 · 【▲ ▼】选择 · 【确认】换台 · 【▶】设启动台 · 【菜单】换源</span>
+      <span class="panel-hint controls">【◀ ▶】切栏 · 【▲ ▼】选择 · 【确认】换台 · 【▶】连按两下设启动台 · 【菜单】换源</span>
     </div>
     <div class="channel-cols">
       <ul class="rows groups" id="groupList"></ul>
@@ -127,6 +156,6 @@
   <script src="player/weather-provider.js?v=33"></script>
   <script src="player/playlist.js?v=33"></script>
   <script src="player/tv-config.js?v=33"></script>
-  <script src="player/simple.js?v=49"></script>
+  <script src="player/simple.js?v=63"></script>
 </body>
 </html>

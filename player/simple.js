@@ -45,6 +45,9 @@
   var sourceHint = document.getElementById('sourceHint');
   var sourceLoading = document.getElementById('sourceLoading');
   var sourceLoadingText = document.getElementById('sourceLoadingText');
+  var speedPanel = document.getElementById('speedPanel');
+  var speedList = document.getElementById('speedList');
+  var speedBadge = document.getElementById('speedBadge');
   var channelPanel = document.getElementById('channelPanel');
   var channelTitle = document.getElementById('channelTitle');
   var channelStartup = document.getElementById('channelStartup');
@@ -83,12 +86,22 @@
     actionSourceId: '',
     dialogKind: '',
     dialogSourceId: '',
-    mode: 'video',        // video | sources | channels | actions | dialog
+    mode: 'video',        // video | sources | channels | actions | dialog | speed
     column: 'items',      // groups | items
     sourceIndex: 0,
     groupIndex: 0,
-    itemIndex: 0
+    itemIndex: 0,
+    speed: 1.0,           // 非直播节目（文件）的播放速度，换节目时保持
+    speedIndex: 2         // 速度面板焦点（SPEEDS[2] = 1.0）
   };
+
+  /** 非直播节目的可选速度 */
+  var SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+
+  /** 直连媒体文件（有明确时长、可以快进退、播完该接下一个）：.mp3/.mp4/… */
+  function isFileMedia(url) {
+    return /\.(mp3|m4a|aac|wav|ogg|flac|mp4|m4v|mkv|webm|ts|flv|mov|avi|wmv)(\?|#|$)/i.test(url || '');
+  }
 
   var panel = { groups: [], items: [], groupKey: null, groupsDirty: true };
 
@@ -181,7 +194,11 @@
     infoSub.textContent = state.infoText || '';
     infoSub.classList.toggle('is-error', state.infoKind === 'error');
     infoEl.classList.toggle('is-error-mode', state.infoKind === 'error');
-    infoEl.classList.toggle('is-busy-mode', state.infoKind === 'busy' || state.infoKind === 'audio');
+    infoEl.classList.toggle('is-busy-mode', state.infoKind === 'busy');
+    // 纯音频：这层 + 常驻进度条当作虚拟画面，确认=暂停、左右键可快进退
+    infoEl.classList.toggle('is-audio-mode', state.infoKind === 'audio');
+    // 直播节目隐藏「菜单 → 播放速度」一行（调速只对非直播节目开放）
+    infoEl.classList.toggle('is-live', !(state.current && isFileMedia(state.current.url)));
     infoEl.hidden = false;
   }
 
@@ -207,12 +224,32 @@
     if (state.infoKind) renderInfo();
   }
 
-  /** 纯音频播放中：黑幕上给台名和提示（busy 的按键语义），切到视频台自动收回 */
+  /** 纯音频播放中：黑幕上给台名和提示（进度条 + 这层 = 虚拟画面），切到视频台自动收回 */
   function reconcileAudioInfo() {
     if (state.audioOnly && state.playing) {
-      showInfo('audio', '纯音频频道 · 无画面');
+      showInfo('audio', '纯音频 · 无画面');
+      // 虚拟画面常驻：进度条和信息层同显同隐
+      syncAudioProgress();
     } else if (state.infoKind === 'audio') {
       hideInfo();
+    }
+  }
+
+  /** 进度条只跟纯音频信息层走：播放中显示，暂停（pause 层）时收起，不挡按钮说明 */
+  function syncAudioProgress() {
+    var show = state.audioOnly && state.infoKind === 'audio' && state.playing;
+    progressEl.classList.toggle('is-visible', show);
+  }
+
+  /** 非直播节目且倍速不是 1：右上角角标持续显示当前速度 */
+  function syncSpeedBadge() {
+    var nonTrivial = state.current && isFileMedia(state.current.url) &&
+      Math.abs(state.speed - 1) > 0.001;
+    if (nonTrivial) {
+      speedBadge.textContent = state.speed + ' 倍速';
+      speedBadge.hidden = false;
+    } else {
+      speedBadge.hidden = true;
     }
   }
 
@@ -397,6 +434,9 @@
     // 不能再走网页时代的 https 升级，否则大量 http 源会直接播不了
     var url = item.url || item.playUrl;
     shell('playerOpen', url, isHlsUrl(url));
+    // 非直播节目换台后保持上次的播放速度
+    shell('playerSetSpeed', state.speed);
+    syncSpeedBadge();
 
     // 这个源起播本来就慢：播放列表先超时再重试，20 秒会误报
     clearTimeout(watchdogTimer);
@@ -464,10 +504,13 @@
     }
     updateProgress();
     progressEl.classList.add('is-visible');
-    clearTimeout(progressTimer);
-    progressTimer = setTimeout(function () {
-      progressEl.classList.remove('is-visible');
-    }, 1600);
+    // 纯音频的进度条是虚拟画面的一部分，常驻不消失
+    if (!state.audioOnly) {
+      clearTimeout(progressTimer);
+      progressTimer = setTimeout(function () {
+        progressEl.classList.remove('is-visible');
+      }, 1600);
+    }
   }
 
   /* ---------- 换源层 ---------- */
@@ -537,6 +580,76 @@
   function endSourceLoading() {
     clearInterval(sourceLoadingTimer);
     sourceLoading.hidden = true;
+  }
+
+  /* ---------- 播放速度层（非直播节目专用） ---------- */
+
+  function renderSpeed() {
+    speedList.replaceChildren();
+    SPEEDS.forEach(function (speed, index) {
+      var row = document.createElement('li');
+      var label = document.createElement('span');
+      label.className = 'label';
+      label.textContent = speed === 1 ? '正常速度' : (speed + ' 倍速');
+      row.appendChild(label);
+      if (Math.abs(state.speed - speed) < 0.001) {
+        row.classList.add('is-current');
+        var sub = document.createElement('span');
+        sub.className = 'sub';
+        sub.textContent = '当前';
+        row.appendChild(sub);
+      }
+      if (state.mode === 'speed' && index === state.speedIndex) row.classList.add('is-focus');
+      speedList.appendChild(row);
+    });
+  }
+
+  function openSpeed() {
+    osd('');
+    hideInfoVisual();
+    hideSwitching();
+    channelPanel.classList.remove('is-visible');
+    sourcePanel.classList.remove('is-visible');
+    state.mode = 'speed';
+    var index = SPEEDS.indexOf(state.speed);
+    state.speedIndex = index >= 0 ? index : 2;
+    renderSpeed();
+    speedPanel.classList.add('is-visible');
+  }
+
+  function closeSpeed() {
+    speedPanel.classList.remove('is-visible');
+    state.mode = 'video';
+    renderSpeed();
+    // 速度面板让位给纯音频提示层（虚拟画面）
+    restoreInfo();
+  }
+
+  function speedKey(code) {
+    var count = SPEEDS.length;
+    if (!count) return false;
+    switch (code) {
+      case 38:
+        state.speedIndex = (state.speedIndex - 1 + count) % count;
+        renderSpeed();
+        scrollRow(speedList, speedList.children[state.speedIndex]);
+        return true;
+      case 40:
+        state.speedIndex = (state.speedIndex + 1) % count;
+        renderSpeed();
+        scrollRow(speedList, speedList.children[state.speedIndex]);
+        return true;
+      case 13:
+      case 23:
+        state.speed = SPEEDS[state.speedIndex];
+        shell('playerSetSpeed', state.speed);
+        syncSpeedBadge();
+        closeSpeed();
+        osd('播放速度 ' + state.speed + 'x', 1600);
+        return true;
+      default:
+        return false;
+    }
   }
 
   function openSources() {
@@ -1104,9 +1217,10 @@
     switch (code) {
       case 13:
       case 23:
-        // 漏斗：播放中确认 = 暂停；提示层（暂停 / 错误 / 换台中）里再按确认 = 打开换台层；
-        // 等待中按确认只是把提示层呼出来，播放器不受影响
-        if (state.infoKind) openChannels();
+        // 纯音频层：确认=暂停（进暂停界面）；其他提示层：确认打开换台界面；
+        // 播放中确认=暂停，提示层（暂停/错误/换台中）里再按确认=打开换台层
+        if (state.infoKind === 'audio') togglePlay();
+        else if (state.infoKind) openChannels();
         else if (state.playing) togglePlay();
         else showBusy();
         return true;
@@ -1152,6 +1266,8 @@
     }
   }
 
+  var startupArmAt = 0;
+
   function channelsKey(code) {
     switch (code) {
       case 38:
@@ -1165,8 +1281,17 @@
         paintChannels();
         return true;
       case 39:
-        if (state.column === 'items') toggleStartup();
-        else { state.column = 'items'; paintChannels(); }
+        // 设启动台防误触：连按两下右键才切换，第一次只给提示
+        if (state.column === 'items') {
+          var now = Date.now();
+          if (now - startupArmAt <= 1600) {
+            startupArmAt = 0;
+            toggleStartup();
+          } else {
+            startupArmAt = now;
+            osd('再按一次【▶】设置启动台', 1600);
+          }
+        } else { state.column = 'items'; paintChannels(); }
         return true;
       case 13:
       case 23:
@@ -1180,7 +1305,13 @@
   function toggleMenu() {
     userPressed = true;
     if (state.mode === 'dialog' || state.mode === 'actions') return;
+    if (state.mode === 'speed') { closeSpeed(); return; }
     if (state.mode === 'video') {
+      // 非直播节目（音频/视频文件）：菜单 = 播放速度选择
+      if (state.current && isFileMedia(state.current.url)) {
+        openSpeed();
+        return;
+      }
       // 播放 / 暂停时按菜单：直接进换台层（当前源）；源没拉下来才去换源
       if (state.items.length) openChannels();
       else openSources();
@@ -1224,6 +1355,8 @@
       handled = sourcesKey(code);
     } else if (state.mode === 'actions') {
       handled = actionsKey(code);
+    } else if (state.mode === 'speed') {
+      handled = speedKey(code);
     } else {
       handled = channelsKey(code);
     }
@@ -1237,6 +1370,7 @@
   window.__simpleBack = function () {
     if (state.mode === 'dialog') { closeDialog(); return true; }
     if (state.mode === 'actions') { closeActions(); return true; }
+    if (state.mode === 'speed') { closeSpeed(); return true; }
     if (state.mode !== 'video') { closePanels(); return true; }
     // 暂停层里按后退：直接恢复播放，不算退出动作
     if (state.infoKind === 'pause') {
@@ -1251,11 +1385,7 @@
       hideInfo();
       return true;
     }
-    // 纯音频提示层：音频还在放，只收起提示
-    if (state.infoKind === 'audio') {
-      hideInfo();
-      return true;
-    }
+    // 纯音频提示层是虚拟画面的一部分：后退不关它，连按两下由壳退出 App
     return false;
   };
 
@@ -1311,11 +1441,18 @@
         state.playing = false;
         if (switchingEl.hidden && state.mode === 'video') {
           showInfo('pause', '已暂停 · 再按【确认】打开换台界面');
+          // 纯音频暂停时收起进度条，不挡暂停界面的按钮说明
+          syncAudioProgress();
         }
         break;
       case 'ended':
         state.playing = false;
         clearTimeout(watchdogTimer);
+        // 非直播节目（音频/视频文件）：播完自动接下一个，最后一个播完回到第一个
+        if (state.current && isFileMedia(state.current.url)) {
+          step(1);
+          break;
+        }
         // 直播源不该“播完”。源站偶尔返回带 ENDLIST 的假列表（几段就结束），
         // 以前这里直接跳下一台，结果整晚在频道之间无限循环。重连一次，再不行就停住。
         if (state.current && state.endedRetries < 1) {

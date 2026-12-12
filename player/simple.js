@@ -1502,6 +1502,13 @@
         hideSwitching();
         showInfo('error', '这个频道播不了 · 【▲ ▼】换台');
         break;
+      case 'unstable':
+        // 原生侧发现源站连续断流（90 秒内 8 次加载失败），主动停了
+        state.playing = false;
+        clearTimeout(watchdogTimer);
+        hideSwitching();
+        showInfo('error', '这个源一直断流，先停下了 · 【▲ ▼】换台');
+        break;
       default:
         break;
     }
@@ -1579,6 +1586,17 @@
         .catch(function () { /* 静默失败 */ });
     }, 60000);
   }
+
+  /* 转圈：CSS 无限动画会让透明 WebView 每帧合成一次整屏，缓冲时 GPU/CPU
+     被白白吃掉。改成 JS 每 125ms 转 30°，只影响那几个小圆环。 */
+  var spinDeg = 0;
+  setInterval(function () {
+    spinDeg = (spinDeg + 30) % 360;
+    var list = document.querySelectorAll('.spinner');
+    for (var i = 0; i < list.length; i += 1) {
+      if (list[i].offsetParent) list[i].style.transform = 'rotate(' + spinDeg + 'deg)';
+    }
+  }, 125);
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', boot);

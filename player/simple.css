@@ -418,17 +418,15 @@ body {
   font-weight: 600;
 }
 
+/* 旋转由 JS 以 8fps 驱动（见 simple.js 末尾）。CSS 无限动画会让透明 WebView
+   每一帧都重新合成整屏，在 RK3528 这种盒子上，光转圈就能吃掉大半个 GPU。 */
 .spinner {
   width: 54px;
   height: 54px;
   border-radius: 50%;
   border: 5px solid rgba(120, 160, 210, 0.22);
   border-top-color: var(--accent);
-  animation: tv-spin 0.85s linear infinite;
-}
-
-@keyframes tv-spin {
-  to { transform: rotate(360deg); }
+  will-change: transform;
 }
 
 /* ---------- 进度条 ---------- */

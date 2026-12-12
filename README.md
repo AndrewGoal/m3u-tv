@@ -168,6 +168,10 @@ adb shell cat /data/data/io.github.andrewgoal.m3uplayer.tv/files/player.log
 adb shell cat /data/data/io.github.andrewgoal.m3uplayer.simple/files/player.log
 ```
 
+每分钟还有一行 `tick pos=… state=… rss=…MB temp=…C`：死机前温度、内存和播放位置都能
+看到。源站 90 秒内连续 8 次加载失败时，播放器会主动停下并写一行
+`source unstable: …`，页面显示「这个源一直断流」，不再无限重试冲刷解码器。
+
 ## 测试
 
 ```bash

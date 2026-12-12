@@ -63,6 +63,14 @@ final class NativePlayer {
     private volatile long meterBps = 0;
     private DefaultBandwidthMeter bandwidthMeter;
 
+    /** 断流风暴保护：90 秒内累计这么多次加载失败就先停下，别再反复冲刷解码器。 */
+    private int loadErrors = 0;
+    private long loadErrorWindowStart = 0;
+    private static final int LOAD_ERROR_LIMIT = 8;
+    private static final long LOAD_ERROR_WINDOW_MS = 90_000;
+    /** 周期性日志（温度 / 内存 / 播放位置），一分钟一行。 */
+    private long lastTelemetryAt = 0;
+
     /** 落盘日志：死机重启后还能把最后几十行捞出来（logcat 在重启后就没了）。 */
     private final File logFile;
     private static final long LOG_MAX_BYTES = 512 * 1024;
@@ -81,11 +89,85 @@ final class NativePlayer {
         } catch (Exception ignored) { }
     }
 
+    /**
+     * 源站坏掉时（分片 502、清单只剩一段），ExoPlayer 会一直重试、反复冲刷解码器，
+     * 这台盒子的硬解在这种反复启停下最容易花屏/死机。计数超限就主动停，
+     * 让页面显示「播不了」而不是无限挣扎。成功的分片会清零窗口。
+     */
+    private void noteLoadError() {
+        long now = SystemClock.elapsedRealtime();
+        if (loadErrorWindowStart == 0 || now - loadErrorWindowStart > LOAD_ERROR_WINDOW_MS) {
+            loadErrorWindowStart = now;
+            loadErrors = 0;
+        }
+        loadErrors += 1;
+        if (loadErrors < LOAD_ERROR_LIMIT) return;
+        loadErrors = 0;
+        loadErrorWindowStart = 0;
+        log("source unstable: " + LOAD_ERROR_LIMIT + " load errors within 90s, stop");
+        main.post(new Runnable() {
+            @Override
+            public void run() {
+                stopPlayback();
+                emit("unstable", 0);
+            }
+        });
+    }
+
+    /** 一分钟一行的现场信息：死机后能看出当时温度、内存和播到哪。 */
+    private void logTelemetry() {
+        long now = SystemClock.elapsedRealtime();
+        if (now - lastTelemetryAt < 60_000) return;
+        lastTelemetryAt = now;
+        long position = 0;
+        int state = -1;
+        if (player != null) {
+            try {
+                position = player.getCurrentPosition() / 1000;
+                state = player.getPlaybackState();
+            } catch (Exception ignored) { }
+        }
+        log("tick pos=" + position + "s state=" + state
+                + " rss=" + rssMb() + "MB temp=" + socTemp());
+    }
+
+    private static long rssMb() {
+        // /proc/self/statm 第二项是常驻页数，页大小按 4KB 算（这些盒子都是 4K 页）
+        try {
+            java.io.BufferedReader in = new java.io.BufferedReader(
+                    new java.io.FileReader("/proc/self/statm"));
+            String line = in.readLine();
+            in.close();
+            if (line != null) {
+                String[] parts = line.trim().split("\\s+");
+                if (parts.length > 1) return Long.parseLong(parts[1]) * 4 / 1024;
+            }
+        } catch (Exception ignored) { }
+        return -1;
+    }
+
+    private static String socTemp() {
+        try {
+            java.io.BufferedReader in = new java.io.BufferedReader(
+                    new java.io.FileReader("/sys/class/thermal/thermal_zone0/temp"));
+            String line = in.readLine();
+            in.close();
+            if (line != null) {
+                int milli = Integer.parseInt(line.trim());
+                return String.format(Locale.US, "%.1fC", milli / 1000f);
+            }
+        } catch (Exception ignored) { }
+        return "?";
+    }
+
     private final AnalyticsListener networkStats = new AnalyticsListener() {
         @Override
         public void onLoadCompleted(EventTime eventTime, LoadEventInfo info, MediaLoadData data) {
             // 只统计媒体分片：播放列表/init 分片只有几 KB，会把速度拉低成误导性的数字
             if (info == null || info.bytesLoaded < 65536 || info.loadDurationMs <= 0) return;
+            // 拿到一个像样的分片说明源这会儿是通的，断流计数清零
+            loadErrors = 0;
+            loadErrorWindowStart = 0;
             long sample = info.bytesLoaded * 1000 / info.loadDurationMs;
             long previous = speedBps;
             speedBps = previous == 0 ? sample : (previous * 3 + sample) / 4;
@@ -96,6 +178,7 @@ final class NativePlayer {
                                 java.io.IOException error, boolean wasCanceled) {
             log("load error type=" + (data == null ? "?" : data.dataType)
                     + " " + error.getClass().getSimpleName() + ": " + error.getMessage());
+            noteLoadError();
         }
 
         @Override
@@ -214,6 +297,7 @@ final class NativePlayer {
         public void run() {
             if (player == null) return;
             listener.onTick(player.getCurrentPosition(), lastDuration, player.isPlaying(), bandwidthBytes());
+            logTelemetry();
             main.postDelayed(this, 500);
         }
     };
@@ -234,9 +318,35 @@ final class NativePlayer {
         return duration == C.TIME_UNSET || duration <= 0 ? 0 : duration;
     }
 
+    /**
+     * 整个进程只建一个 ExoPlayer。换台只换 MediaItem：
+     * 以前每换一次台都 release 再 new，硬解在几秒内被反复初始化/释放，
+     * 这个 RK3528 盒子的解码器一到这种节奏就容易花屏甚至整机挂死。
+     * 复用同一个 player，同编码的台（都是 H.264 1080p）解码器可以原样续用。
+     */
+    private void ensurePlayer() {
+        if (player != null) return;
+        meterBps = 0;
+        bandwidthMeter = new DefaultBandwidthMeter.Builder(context).build();
+        bandwidthMeter.addEventListener(main, new BandwidthMeter.EventListener() {
+            @Override
+            public void onBandwidthSample(int elapsedMs, long bytes, long bitrateEstimate) {
+                if (bitrateEstimate > 0) meterBps = bitrateEstimate / 8;
+            }
+        });
+
+        ExoPlayer created = new ExoPlayer.Builder(context)
+                .setBandwidthMeter(bandwidthMeter)
+                .build();
+        created.setVideoSurfaceView(surfaceView);
+        created.addListener(events);
+        created.addAnalyticsListener(networkStats);
+        created.setVolume(1f);
+        player = created;
+    }
+
     void open(String url, boolean hls) {
         log("open hls=" + hls + " " + url);
-        stop();
         try {
             MediaItem.Builder item = new MediaItem.Builder().setUri(Uri.parse(url));
             if (hls) {
@@ -247,30 +357,17 @@ final class NativePlayer {
                 item.setLiveTargetOffsetMs(5000);
             }
 
-            meterBps = 0;
-            bandwidthMeter = new DefaultBandwidthMeter.Builder(context).build();
-            bandwidthMeter.addEventListener(new android.os.Handler(android.os.Looper.getMainLooper()),
-                    new BandwidthMeter.EventListener() {
-                        @Override
-                        public void onBandwidthSample(int elapsedMs, long bytes, long bitrateEstimate) {
-                            if (bitrateEstimate > 0) meterBps = bitrateEstimate / 8;
-                        }
-                    });
-
-            ExoPlayer created = new ExoPlayer.Builder(context)
-                    .setBandwidthMeter(bandwidthMeter)
-                    .build();
-            created.setVideoSurfaceView(surfaceView);
-            created.addListener(events);
-            created.addAnalyticsListener(networkStats);
-            created.setMediaItem(item.build());
-            created.setVolume(1f);
-            created.prepare();
-            created.setPlayWhenReady(true);
-            player = created;
+            ensurePlayer();
+            // 直接换 MediaItem：同编码同分辨率的台，ExoPlayer 会把已初始化的
+            // 硬解续用下去，不再走 release → init 那一套
+            player.setMediaItem(item.build());
+            player.prepare();
+            player.setPlayWhenReady(true);
             lastDuration = 0;
             speedBps = 0;
             liveRetries = 0;
+            loadErrors = 0;
+            loadErrorWindowStart = 0;
             hasVideo = false;   // 新节目从“未知”开始，等 onTracksChanged 报告
             main.removeCallbacks(ticker);
             main.post(ticker);
@@ -311,20 +408,29 @@ final class NativePlayer {
         } catch (Exception ignored) { }
     }
 
-    void stop() {
+    /** 停止当前节目，但保留 player 和解码器，下次换台不用重新初始化硬解。 */
+    private void stopPlayback() {
         main.removeCallbacks(ticker);
         if (player == null) return;
-        log("stop");
         try {
             player.setPlayWhenReady(false);
             player.stop();
-            player.release();
         } catch (Exception ignored) { }
-        player = null;
+    }
+
+    void stop() {
+        log("stop");
+        stopPlayback();
     }
 
     void destroy() {
-        stop();
+        main.removeCallbacks(ticker);
+        log("destroy");
+        if (player == null) return;
+        try {
+            player.release();
+        } catch (Exception ignored) { }
+        player = null;
     }
 
     private void emit(String type, long value) {
